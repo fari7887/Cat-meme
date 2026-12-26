@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Gesture Meme Cam</title>
+<meta name="description" content="Make faces or gestures for matching memes to pop up"/>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐱</text></svg>"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<script>try{var t=localStorage.getItem("gmc.theme");if(t)document.documentElement.dataset.theme=t;if(localStorage.getItem("gmc.sidebar")==="closed")document.documentElement.dataset.sidebar="closed";}catch(e){}</script>
+<style>
+:root{--paper:#fff;--paper2:#f5f5f4;--ink:#111;--ink2:#4a4a4a;--muted:#6b6b6b;--line:#ebebeb;--hover:rgba(17,17,17,.04);--active:#f2f2f2;--side-w:236px;--top-h:48px;--ease:cubic-bezier(.2,.7,.2,1);color-scheme:light}
+:root[data-theme=dark]{--paper:#121212;--paper2:#1b1b1b;--ink:#ededed;--ink2:#b5b5b5;--muted:#7c7c7c;--line:#262626;--hover:rgba(237,237,237,.05);--active:#1f1f1f;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;display:flex;background:var(--paper);color:var(--ink);font:14px/1.5 Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+svg.ic{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px}
+[hidden]{display:none!important}
+.sidebar{width:var(--side-w);flex:none;height:100dvh;position:sticky;top:0;display:flex;flex-direction:column;background:var(--paper);border-right:1px solid var(--line);transition:margin-left .22s var(--ease);z-index:30}
+:root[data-sidebar=closed] .sidebar{margin-left:calc(-1*var(--side-w))}
+.brand{display:flex;align-items:center;gap:9px;height:var(--top-h);padding:0 14px;text-decoration:none;border-bottom:1px solid var(--line);flex:none;font-weight:600}
+.brand-mark{width:22px;height:22px;border-radius:6px;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-size:13px}
+.nav{padding:12px 10px;overflow-y:auto}
+.nav-label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:10px 8px 6px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px;text-decoration:none;color:var(--ink2)}
+.nav-item:hover{background:var(--hover)}.nav-item.active{background:var(--active);color:var(--ink);font-weight:600}
+.nav-thumb{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:16px;overflow:hidden}
+.nav-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.nav-tag{margin-left:auto;font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:1px 7px}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:25}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;height:100dvh}
+.topbar{height:var(--top-h);flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line)}
+.icon-btn{width:32px;height:32px;border-radius:8px;display:grid;place-items:center}
+.icon-btn:hover{background:var(--hover)}
+.crumbs{display:flex;gap:6px;list-style:none;margin:0;padding:0;color:var(--muted);align-items:center;flex:1;min-width:0;white-space:nowrap;overflow:hidden}
+.crumbs li+li:before{content:"/";margin-right:6px;color:var(--line)}
+.crumbs a{text-decoration:none}.crumbs a:hover{color:var(--ink)}
+.crumbs li:last-child{color:var(--ink);font-weight:600}
+.topbar-actions{display:flex;gap:4px}
+:root[data-theme=dark] .sun{display:none}:root:not([data-theme=dark]) .moon{display:none}
+.view{flex:1;overflow-y:auto;position:relative}
+.home-hero{text-align:center;padding:64px 20px 34px}
+.home-title{font-family:"Instrument Serif",serif;font-weight:400;font-size:clamp(44px,8vw,76px);margin:0;line-height:1.05}
+.home-sub{color:var(--muted);font-size:16px;margin:12px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px;padding:10px 28px 60px;max-width:1180px;margin:0 auto}
+.tile{text-decoration:none;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper);transition:transform .18s var(--ease),box-shadow .18s}
+.tile:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(0,0,0,.10)}
+.tile-img{aspect-ratio:4/3;display:grid;place-items:center;overflow:hidden}
+.tile-img svg{width:72%;height:88%}
+.tile-img img{width:100%;height:100%;object-fit:cover;display:block}
+.tile-cap{display:flex;align-items:center;gap:9px;padding:11px 13px;border-top:1px solid var(--line)}
+.tile-avatar{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:15px;flex:none;overflow:hidden}
+.tile-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.tile-name{font-weight:600}.tile-tag{margin-left:auto;font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:1px 7px}
+.tile.soon{opacity:.65}
+.credits{text-align:center;color:var(--muted);padding:0 20px 44px;font-size:13px}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px;height:100%}
+.pane{position:relative;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper2);min-height:0}
+.cam-pane video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam-pane canvas{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1);pointer-events:none}
+.cam-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;color:var(--ink2)}
+.cam-overlay .lens{width:44px;height:44px;stroke:var(--muted)}
+.btn{background:var(--ink);color:var(--paper);border-radius:99px;padding:10px 20px;font-weight:600;display:inline-flex;gap:8px;align-items:center}
+.btn:hover{opacity:.88}
+.status{color:var(--muted);font-size:13px;min-height:20px}
+.spinner{width:22px;height:22px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.meme-pane{display:flex;flex-direction:column}
+.meme-art{flex:1;display:grid;place-items:center;padding:18px;min-height:0;overflow:hidden}
+.meme-art svg{max-width:88%;max-height:100%;filter:drop-shadow(0 18px 30px rgba(0,0,0,.14))}
+.meme-art img,.meme-art video{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:14px;filter:drop-shadow(0 18px 30px rgba(0,0,0,.14));display:block}
+.meme-art.pop svg,.meme-art.pop img,.meme-art.pop video{animation:pop .38s var(--ease)}
+@keyframes pop{0%{transform:scale(.82) rotate(-2deg)}55%{transform:scale(1.05) rotate(1deg)}100%{transform:scale(1)}}
+.meme-cap{text-align:center;padding:0 16px 18px}
+.meme-name{font-family:"Instrument Serif",serif;font-size:34px;line-height:1.1}
+.meme-how{color:var(--muted);font-size:13px;margin-top:3px}
+.hud{position:absolute;left:10px;bottom:10px;background:rgba(17,17,17,.78);color:#f2f2f2;font:11px/1.5 ui-monospace,monospace;padding:8px 10px;border-radius:8px;margin:0;z-index:3;white-space:pre-wrap}
+.panel-tab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:22;background:var(--paper);border:1px solid var(--line);border-right:0;border-radius:10px 0 0 10px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:600;box-shadow:-6px 0 18px rgba(0,0,0,.06)}
+.panel{position:fixed;right:0;top:0;height:100dvh;width:min(340px,92vw);background:var(--paper);border-left:1px solid var(--line);z-index:28;transform:translateX(105%);transition:transform .24s var(--ease);display:flex;flex-direction:column;box-shadow:-18px 0 44px rgba(0,0,0,.10)}
+:root[data-panel=open] .panel{transform:none}
+.panel-head{display:flex;justify-content:space-between;align-items:flex-start;padding:16px 16px 8px}
+.eyebrow{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.title{font-family:"Instrument Serif",serif;font-weight:400;font-size:30px;margin:2px 0 0}
+.panel-controls{display:flex;gap:8px;padding:6px 16px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:12px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.panel-label{padding:14px 16px 6px}
+.swatches{display:flex;gap:8px;padding:0 16px}
+.swatch{width:26px;height:26px;border-radius:50%;border:2px solid transparent}
+.swatch[aria-pressed=true]{border-color:var(--ink)}
+.guide-list{list-style:none;margin:0;padding:2px 10px;overflow-y:auto;flex:1}
+.guide-item{display:flex;gap:11px;align-items:center;padding:8px;border-radius:12px;cursor:pointer;width:100%;text-align:left}
+.guide-item:hover{background:var(--hover)}.guide-item.active{background:var(--active)}
+.guide-thumb{width:46px;height:46px;border-radius:10px;flex:none;display:grid;place-items:center;overflow:hidden}
+.guide-thumb svg{width:92%;height:92%}
+.guide-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.guide-thumb.duo{grid-template-columns:1fr 1fr;width:64px}
+.guide-name{font-weight:600;font-size:13px}.guide-how{color:var(--muted);font-size:12px}
+.guide-note{color:var(--muted);font-size:12px;padding:12px 16px 18px;margin:0}
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,16px);background:var(--ink);color:var(--paper);padding:9px 16px;border-radius:99px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.25s var(--ease);z-index:60}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.gallery-wrap{padding:38px 28px 60px;max-width:980px;margin:0 auto}
+.lede{color:var(--muted)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-top:22px}
+.gallery .g{border:1px solid var(--line);border-radius:14px;aspect-ratio:1;display:grid;place-items:center;overflow:hidden}
+.gallery .g svg{width:82%;height:82%}
+.gallery .g img{width:100%;height:100%;object-fit:cover;display:block}
+@media(max-width:820px){
+ .sidebar{position:fixed;left:0;top:0;transform:translateX(-105%);transition:transform .22s var(--ease);margin:0!important}
+ :root[data-sidebar-mobile=open] .sidebar{transform:none}
+ .stage{grid-template-columns:1fr;grid-template-rows:1fr 1.15fr;height:100%}
+ .tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));padding:10px 16px 50px}
+ .home-hero{padding:40px 16px 24px}
+}
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+ <a class="brand" href="#/home"><span class="brand-mark">🐱</span><span>Gesture Meme Cam</span></a>
+ <nav class="nav" id="nav" aria-label="Cams"></nav>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
+<div class="main">
+ <header class="topbar">
+  <button class="icon-btn" id="sidebarToggle" aria-label="Toggle sidebar" title="Toggle sidebar"><svg class="ic" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M7.5 3.5v13"/></svg></button>
+  <ol class="crumbs" id="crumbs"></ol>
+  <div class="topbar-actions">
+   <button class="icon-btn" id="shareBtn" aria-label="Copy link" title="Copy link"><svg class="ic" viewBox="0 0 20 20"><path d="M11 3.5h5.5V9M16.5 3.5 9 11M8.5 5H5a1.5 1.5 0 0 0-1.5 1.5V15A1.5 1.5 0 0 0 5 16.5h8.5A1.5 1.5 0 0 0 15 15v-3.5"/></svg></button>
+   <button class="icon-btn" id="themeBtn" aria-label="Toggle light / dark" title="Toggle light / dark">
+    <svg class="ic sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></svg>
+    <svg class="ic moon" viewBox="0 0 20 20"><path d="M16 12.5A6.5 6.5 0 0 1 7.5 4a6.5 6.5 0 1 0 8.5 8.5z"/></svg>
+   </button>
+  </div>
+ </header>
+ <main class="view" id="view"></main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+const $=(s,r=document)=>r.querySelector(s);
+const view=$("#view"),nav=$("#nav"),crumbs=$("#crumbs"),root=document.documentElement;
+const store={get(k,d=null){try{const v=localStorage.getItem("gmc."+k);return v===null?d:v}catch{return d}},set(k,v){try{localStorage.setItem("gmc."+k,v)}catch{}}};
+function el(tag,attrs={},...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(v==null||v===false)continue;if(k==="class")n.className=v;else if(k==="text")n.textContent=v;else if(k==="html")n.innerHTML=v;else if(k.startsWith("on"))n.addEventListener(k.slice(2),v);else n.setAttribute(k,v)}for(const c of kids.flat())if(c!=null)n.append(c);return n}
+let toastT;function toast(t){const n=$("#toast");n.textContent=t;n.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>n.classList.remove("show"),1800)}
+
+/* ---------- drawn meme characters (our own SVG art) ---------- */
+const SPECIES={
+ cat:{emoji:"🐱",bg:"#ffe9ec",fur:"#f6b26b",fur2:"#fff3e2",ear:"point",stripe:"#d98a3d"},
+ xmas:{emoji:"🎅",bg:"#e7f4e4",fur:"#f6b26b",fur2:"#fff3e2",ear:"point",stripe:"#d98a3d",hat:"santa"},
+ hamster:{emoji:"🐹",bg:"#fff2d9",fur:"#f2c48d",fur2:"#fff8ec",ear:"round",cheek:true},
+ monke:{emoji:"🐵",bg:"#f3e8d8",fur:"#a9744f",fur2:"#f0d7b6",ear:"side"},
+ piplup:{emoji:"🐧",bg:"#e2f0fb",fur:"#5b8fd6",fur2:"#ffffff",ear:"none",beak:true},
+ jigglypuff:{emoji:"🎤",bg:"#ffe6f2",fur:"#f7a8c4",fur2:"#ffd7e6",ear:"point",curl:true},
+ chiikawa:{emoji:"🐰",bg:"#fff6e0",fur:"#ffffff",fur2:"#fffdf5",ear:"long",outline:"#e8dcc8"},
+ dog:{emoji:"🐶",bg:"#eaf3ff",fur:"#d9a05b",fur2:"#fff4e0",ear:"flop"},
+ rowlett:{emoji:"🦉",bg:"#e9f2e2",fur:"#b7a06a",fur2:"#f6efdc",ear:"leaf"},
+ pokemon:{emoji:"⚡",bg:"#fff6cf",fur:"#ffd93b",fur2:"#fff3b0",ear:"long",cheekRed:true},
+};
+function exprFor(g){
+ const s=g.toLowerCase();
+ const e={eyes:"normal",mouth:"flat",prop:"",extra:""};
+ if(/spin|dance|happy|laugh|giggle|uwu|muehehe|peace|thumbs_up|thumbsup/.test(s)){e.eyes="happy";e.mouth="smile"}
+ if(/huh|shock|yell|mouthopen|openmouth|zoom|lean|nose/.test(s)){e.eyes="wide";e.mouth="o"}
+ if(/side|lookaway|hmph|grump|judgy|down/.test(s)){e.eyes="side";e.mouth="flat"}
+ if(/squint|smirk|weird|confused/.test(s)){e.eyes="squint";e.mouth="smirk"}
+ if(/closed|faint|crylook|sit|default|poker|neutral|normal/.test(s)){e.eyes=/closed|faint/.test(s)?"closed":"normal";e.mouth="flat"}
+ if(/cry/.test(s)){e.eyes="closed";e.mouth="wail";e.extra="tears"}
+ if(/shh|finger|mouth|cover/.test(s)){e.mouth="small";e.prop="finger"}
+ if(/fist|punch|slap|crash|bicep|rockstar/.test(s)){e.eyes="determined";e.mouth="grin";e.prop="fist"}
+ if(/nerd|glasses|monocle|ackshually|onefinger|fingerup/.test(s)){e.prop="glasses";e.mouth="smirk"}
+ if(/pray/.test(s)){e.eyes="closed";e.prop="pray";e.mouth="small"}
+ if(/peace/.test(s))e.prop="peace";
+ if(/thumbs/.test(s))e.prop=/down/.test(s)?"thumbdown":"thumbup";
+ if(/tongue/.test(s)){e.mouth="tongue";e.eyes="happy"}
+ if(/heart|cheekpoke/.test(s)){e.eyes="happy";e.mouth="smile";e.extra="hearts"}
+ if(/head|scratch|pat/.test(s))e.prop="pawhead";
+ if(/arms|palms|stretched|stop|twohands|truck|dance/.test(s))e.prop="paws";
+ if(/outofframe/.test(s)){e.eyes="closed";e.extra="zzz"}
+ if(/smile/.test(s)){e.mouth="smile"}
+ if(/gun/.test(s)){e.prop="gun";e.eyes="wink";e.mouth="smirk"}
+ if(/phone|cash/.test(s)){e.prop="phone";e.mouth="grin"}
+ return e;
+}
+function memeSVG(spId,gesture){
+ const sp=SPECIES[spId]||SPECIES.cat, e=exprFor(gesture);
+ const eyes={
+  normal:'<circle cx="168" cy="205" r="13" fill="#222"/><circle cx="232" cy="205" r="13" fill="#222"/><circle cx="172" cy="200" r="4" fill="#fff"/><circle cx="236" cy="200" r="4" fill="#fff"/>',
+  happy:'<path d="M148 210 Q168 188 188 210" stroke="#222" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M212 210 Q232 188 252 210" stroke="#222" stroke-width="9" fill="none" stroke-linecap="round"/>',
+  wide:'<circle cx="168" cy="205" r="19" fill="#fff" stroke="#222" stroke-width="5"/><circle cx="232" cy="205" r="19" fill="#fff" stroke="#222" stroke-width="5"/><circle cx="168" cy="208" r="7" fill="#222"/><circle cx="232" cy="208" r="7" fill="#222"/>',
+  side:'<circle cx="168" cy="205" r="12" fill="#222"/><circle cx="232" cy="205" r="12" fill="#222"/><circle cx="176" cy="205" r="4" fill="#fff"/><circle cx="240" cy="205" r="4" fill="#fff"/><path d="M146 182 L190 190 M254 182 L210 190" stroke="#222" stroke-width="7" stroke-linecap="round"/>',
+  squint:'<path d="M148 205 L188 205 M212 205 L252 205" stroke="#222" stroke-width="9" stroke-linecap="round"/>',
+  closed:'<path d="M148 200 Q168 214 188 200 M212 200 Q232 214 252 200" stroke="#222" stroke-width="8" fill="none" stroke-linecap="round"/>',
+  determined:'<path d="M146 186 L190 198 M254 186 L210 198" stroke="#222" stroke-width="9" stroke-linecap="round"/><circle cx="168" cy="212" r="10" fill="#222"/><circle cx="232" cy="212" r="10" fill="#222"/>',
+  wink:'<path d="M148 205 L188 205" stroke="#222" stroke-width="9" stroke-linecap="round"/><circle cx="232" cy="205" r="12" fill="#222"/>',
+ }[e.eyes];
+ const mouths={
+  flat:'<path d="M182 262 L218 262" stroke="#222" stroke-width="8" stroke-linecap="round"/>',
+  smile:'<path d="M172 252 Q200 284 228 252" stroke="#222" stroke-width="9" fill="none" stroke-linecap="round"/>',
+  grin:'<path d="M168 248 Q200 292 232 248 Q200 264 168 248Z" fill="#7a3324"/><path d="M176 252 Q200 264 224 252 L220 262 Q200 272 180 262Z" fill="#fff"/>',
+  o:'<ellipse cx="200" cy="266" rx="20" ry="26" fill="#7a3324"/><ellipse cx="200" cy="278" rx="12" ry="9" fill="#e77"/>',
+  small:'<circle cx="200" cy="262" r="7" fill="#222"/>',
+  smirk:'<path d="M180 262 Q210 274 226 254" stroke="#222" stroke-width="8" fill="none" stroke-linecap="round"/>',
+  wail:'<path d="M170 276 Q200 248 230 276 Q200 292 170 276Z" fill="#7a3324"/>',
+  tongue:'<path d="M172 250 Q200 278 228 250" stroke="#222" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M186 264 h28 v22 a14 14 0 0 1 -28 0Z" fill="#f28ba8"/>',
+ }[e.mouth];
+ const ears={
+  point:`<path d="M104 128 L86 44 L166 84Z" fill="${sp.fur}"/><path d="M296 128 L314 44 L234 84Z" fill="${sp.fur}"/><path d="M108 108 L100 66 L142 88Z" fill="#f6a8b8"/><path d="M292 108 L300 66 L258 88Z" fill="#f6a8b8"/>`,
+  round:`<circle cx="106" cy="104" r="38" fill="${sp.fur}"/><circle cx="294" cy="104" r="38" fill="${sp.fur}"/><circle cx="106" cy="104" r="19" fill="#f6c9a8"/><circle cx="294" cy="104" r="19" fill="#f6c9a8"/>`,
+  side:`<circle cx="76" cy="200" r="34" fill="${sp.fur}"/><circle cx="324" cy="200" r="34" fill="${sp.fur}"/><circle cx="76" cy="200" r="17" fill="${sp.fur2}"/><circle cx="324" cy="200" r="17" fill="${sp.fur2}"/>`,
+  long:`<ellipse cx="118" cy="66" rx="26" ry="62" fill="${sp.fur}" transform="rotate(-14 118 66)"/><ellipse cx="282" cy="66" rx="26" ry="62" fill="${sp.fur}" transform="rotate(14 282 66)"/><ellipse cx="118" cy="72" rx="12" ry="42" fill="#f6c9d4" transform="rotate(-14 118 72)"/><ellipse cx="282" cy="72" rx="12" ry="42" fill="#f6c9d4" transform="rotate(14 282 72)"/>`,
+  flop:`<ellipse cx="92" cy="176" rx="34" ry="78" fill="#b97e3c" transform="rotate(12 92 176)"/><ellipse cx="308" cy="176" rx="34" ry="78" fill="#b97e3c" transform="rotate(-12 308 176)"/>`,
+  leaf:`<path d="M200 78 Q168 30 128 44 Q150 88 200 92Z" fill="#7fae5a"/><path d="M200 78 Q232 30 272 44 Q250 88 200 92Z" fill="#93bf6c"/>`,
+  none:'',
+ }[sp.ear]||'';
+ const props={
+  glasses:'<g stroke="#222" stroke-width="7" fill="rgba(255,255,255,.18)"><circle cx="168" cy="205" r="36"/><circle cx="232" cy="205" r="36"/><path d="M204 200 L196 200 M132 196 L96 182 M268 196 L304 182" fill="none"/></g>',
+  fist:`<g><circle cx="322" cy="286" r="40" fill="${sp.fur}"/><path d="M296 262 q10-16 24-6 M318 254 q14-10 24 2" stroke="rgba(0,0,0,.18)" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M62 120 l-18-22 M84 104 l-8-28 M306 96 l14-24" stroke="#f2b33d" stroke-width="9" stroke-linecap="round"/></g>`,
+  finger:`<g><rect x="188" y="222" width="24" height="74" rx="12" fill="${sp.fur}"/><circle cx="200" cy="224" r="13" fill="${sp.fur2}"/></g>`,
+  pray:`<g fill="${sp.fur}"><ellipse cx="184" cy="322" rx="22" ry="46" transform="rotate(-14 184 322)"/><ellipse cx="216" cy="322" rx="22" ry="46" transform="rotate(14 216 322)"/></g><path d="M200 238 v-26 M168 252 l-16-20 M232 252 l16-20" stroke="#f2b33d" stroke-width="8" stroke-linecap="round"/>`,
+  peace:`<g fill="${sp.fur}"><rect x="300" y="196" width="22" height="76" rx="11" transform="rotate(-13 311 234)"/><rect x="330" y="200" width="22" height="72" rx="11" transform="rotate(13 341 236)"/><circle cx="326" cy="292" r="34"/></g>`,
+  thumbup:`<g fill="${sp.fur}"><circle cx="326" cy="300" r="36"/><rect x="312" y="216" width="28" height="62" rx="14"/></g>`,
+  thumbdown:`<g fill="${sp.fur}"><circle cx="326" cy="252" r="36"/><rect x="312" y="276" width="28" height="62" rx="14"/></g>`,
+  pawhead:`<circle cx="200" cy="72" r="36" fill="${sp.fur}"/><path d="M178 58 q8-12 18-4 M204 52 q12-8 20 4" stroke="rgba(0,0,0,.16)" stroke-width="6" fill="none" stroke-linecap="round"/>`,
+  paws:`<circle cx="66" cy="300" r="36" fill="${sp.fur}"/><circle cx="334" cy="300" r="36" fill="${sp.fur}"/>`,
+  gun:`<g fill="${sp.fur}"><circle cx="322" cy="292" r="34"/><rect x="318" y="252" width="66" height="24" rx="12"/><rect x="330" y="218" width="22" height="44" rx="11"/></g>`,
+  phone:'<g><rect x="306" y="176" width="52" height="96" rx="12" fill="#222"/><rect x="314" y="188" width="36" height="64" rx="6" fill="#9fd8ff"/><text x="332" y="230" font-size="30" text-anchor="middle">💸</text></g>',
+  '':'',
+ }[e.prop]||'';
+ const extra={
+  tears:'<path d="M146 228 q-16 34 0 48 q16-14 0-48 M254 228 q16 34 0 48 q-16-14 0-48" fill="#7ec3f2"/>',
+  hearts:'<text x="66" y="140" font-size="44">💗</text><text x="296" y="120" font-size="36">💗</text>',
+  zzz:'<text x="292" y="110" font-size="42" font-weight="700" fill="#8aa">Z z z</text>',
+  '':'',
+ }[e.extra]||'';
+ const hat=sp.hat==="santa"?'<path d="M104 108 Q180 6 300 66 Q330 82 322 116 Q210 74 104 108Z" fill="#d93b3b"/><rect x="96" y="96" width="216" height="34" rx="17" fill="#fff"/><circle cx="324" cy="104" r="24" fill="#fff"/>':'';
+ const curl=sp.curl?'<circle cx="200" cy="66" r="34" fill="'+sp.fur+'"/><circle cx="226" cy="84" r="24" fill="'+sp.fur+'"/>':'';
+ const beak=sp.beak?'<path d="M176 238 Q200 226 224 238 Q212 262 200 262 Q188 262 176 238Z" fill="#f2b33d"/>':'';
+ const nose=sp.beak?'':'<path d="M188 236 Q200 228 212 236 Q206 248 200 248 Q194 248 188 236Z" fill="#e77f95"/>';
+ const stripes=sp.stripe?`<path d="M168 92 v26 M200 84 v30 M232 92 v26" stroke="${sp.stripe}" stroke-width="10" stroke-linecap="round"/>`:'';
+ const blush=sp.cheekRed?'<circle cx="116" cy="248" r="24" fill="#e64545"/><circle cx="284" cy="248" r="24" fill="#e64545"/>':'<ellipse cx="122" cy="248" rx="24" ry="14" fill="#f6a8b8" opacity=".65"/><ellipse cx="278" cy="248" rx="24" ry="14" fill="#f6a8b8" opacity=".65"/>';
+ return `<svg viewBox="0 0 400 400" role="img" aria-label="${gesture}">
+  <rect width="400" height="400" rx="28" fill="${sp.bg}"/>
+  <circle cx="200" cy="212" r="152" fill="#ffffff" opacity=".45"/>
+  ${ears}
+  <ellipse cx="200" cy="212" rx="128" ry="118" fill="${sp.fur}" ${sp.outline?`stroke="${sp.outline}" stroke-width="5"`:''}/>
+  <ellipse cx="200" cy="252" rx="86" ry="72" fill="${sp.fur2}"/>
+  ${stripes}${hat}${curl}${blush}${eyes}${nose}${beak}${e.prop==="finger"?'':mouths}${props}${extra}
+ </svg>`;
+}
+
+/* ---------- cams (guide lists mirror the reference site's modes) ---------- */
+const G=(...rows)=>rows.map(([id,name,how])=>({id,name,how}));
+const CAMS=[
+ {id:"cat",name:"Meowmeowcatcam",guide:G(
+  ["spin","O I I A I","Spin in your chair / shake fast. Beats everything."],
+  ["huh","Huh","Mouth open and eyes wide, no hands up."],
+  ["sideEye","Side eye","Turn your head to the side."],
+  ["lookDown","Judgy cat","Tilt your head down, no hands."],
+  ["laugh","Laugh and point","Mouth wide open with a hand in frame."],
+  ["muehehe","Muehehe","Both index fingers up, tips touching."],
+  ["twoHandsHead","Devastated cat","Both hands up above your head."],
+  ["crashOut","Crash out cat","Two clenched fists beside your face."],
+  ["dance","Dance cat","Two open palms, one high, one low."],
+  ["fist","Punch","One fist."],
+  ["rockstar","Rockstar","Thumb and pinky out (shaka)."],
+  ["shhh","Shhh","Index finger on your lips."],
+  ["nerd","One finger up","Index finger up, away from your face."],
+  ["coverFace","Kidnap cat","Hand over your face."],
+  ["palmOut","I have no monies","Open palm out, away from your face."],
+  ["default","Pokercat","Nothing in particular."])},
+ {id:"xmas",name:"Christmas Cat",guide:G(
+  ["outOfFrame","Out of frame","Leave the camera: no face, no hands."],
+  ["muehehe","Muehehe","Both index fingers up, tips touching."],
+  ["fist","Punch","One fist."],
+  ["shhh","Shhh","Index finger on your lips."],
+  ["nerd","Ackshually","Index finger up, away from your face."],
+  ["closedEyes","Eyes closed, mouth open","Shut your eyes and open your mouth."],
+  ["huh","Huh","Open your mouth with eyes wide."],
+  ["lookDown","Judgy cat","Tilt your head down (or up)."],
+  ["zoom","Zoom in","Lean in close to the camera."],
+  ["squint","Squint","Half-close your eyes, mouth shut."],
+  ["lilSmile","Lil smile","A small smile, mouth shut."],
+  ["sideEye","Side eye","Turn your head to the side."],
+  ["default","Santa poker cat","Nothing in particular."])},
+ {id:"hamster",name:"Hamster",guide:G(
+  ["glasses","Discord mod","Pinch thumb and index near your face."],
+  ["fistHead","Lollipop","A fist held beside your head."],
+  ["thumbsUp","Thumbs up","Thumbs up, away from your face."],
+  ["thumbsDown","Thumbs down","Thumbs down, away from your face."],
+  ["fingerMouth","Finger mouth","Index finger near your mouth."],
+  ["nerd","Nerd","Index finger up, away from your mouth."],
+  ["crossArms","Crossed arms","Fold your arms."],
+  ["bicep","Bicep","Flex: fist up beside your head, elbow out."],
+  ["twoHands","Truck","Both hands visible, nothing else matching."],
+  ["sideEye","Side eye","Turn your head to the side."],
+  ["default","Poker face","Nothing in particular."])},
+ {id:"monke",name:"Monke",guide:G(
+  ["pray","Pray","Both open hands pressed together, fingers up."],
+  ["crossArms","Arms folded","Both hands resting at chest height."],
+  ["fist","Punch","One fist."],
+  ["fingerMouth","Finger in mouth","Index finger at your mouth."],
+  ["nerd","Finger up","Index finger up, away from your mouth."],
+  ["pawHead","Pat head","One hand near or above your forehead."],
+  ["zoom","Zoom in","No hands. Lean in close."],
+  ["sideEye","Sideways","No hands. Turn your head."],
+  ["default","Normal monke","Nothing in particular."])},
+ {id:"piplup",name:"Piplup",guide:G(
+  ["cryHands","Cry in bed","Both hands over your eyes/forehead."],
+  ["happy","Happy","Hands near your mouth and smile."],
+  ["giggle","Giggle","Two hands over your mouth."],
+  ["faint","Faint","Arms crossed low, hands on shoulders."],
+  ["crossArms","Crossed arms","Both hands together at chest height."],
+  ["fist","Punch","A fist."],
+  ["pointYell","Point and yell","Point at the camera / yell."],
+  ["nerd","Nerd","One finger up."],
+  ["shock","Shock","Hand by your open mouth, brows up."],
+  ["scratchHead","Scratch head","One hand on top of your head."],
+  ["shocked","Shocked","No hands. Mouth open, eyebrows up."],
+  ["hmphSide","Hmph","No hands. Turn your head and frown."],
+  ["crying","Crying","No hands. Mouth open and frowning."],
+  ["yelling","Yelling","No hands. Mouth open."],
+  ["smirk","Smirk","No hands. Squint and smile."],
+  ["headDown","Head down","No hands. Squint and frown."],
+  ["hmph","HMPH","No hands. Eyes narrowed or closed."],
+  ["default","Poker face","Straight face."])},
+ {id:"jigglypuff",name:"Jigglypuff",guide:G(
+  ["happy","Happy","Both hands near your mouth, and smile."],
+  ["coverMouth2","Cover mouth","Two hands over your mouth."],
+  ["openMouth","Open mouth","Mouth wide open, one hand near it."],
+  ["coverMouth","Hand over mouth","One hand over your mouth."],
+  ["handUp","Hold up pen","A hand raised above/beside your head."],
+  ["faint","Faint","Arms crossed, hands on shoulders."],
+  ["fist","Slap","One fist."],
+  ["zoom","Zoom","No hands. Lean in close."],
+  ["evil","Evil","Lean in close and tilt head up."],
+  ["grump","Grump","Turn your head and scowl."],
+  ["lookAway","Hmph","Turn your head away."],
+  ["cryDown","Cry","Look down a little."],
+  ["default","Sit","Poker face."])},
+ {id:"chiikawa",name:"Chiikawa",guide:G(
+  ["palmsUp","Palms up","Both open hands held low and flat."],
+  ["cheekPoke","Cheek poke","A fingertip on each cheek (two hands)."],
+  ["monocle","Monocle","OK sign around one eye."],
+  ["cashPhone","Cash phone","Hand by your ear like a phone."],
+  ["peace","Peace","Index and middle finger up."],
+  ["gun","Gun","Finger gun: index out, thumb out."],
+  ["thumbsUp","Thumbs up","Thumb up, fingers curled."],
+  ["fist","Fist up","A fist."],
+  ["fingerMouth","Finger mouth","Index finger at your mouth."],
+  ["chinScratch","Chin scratch","Hand at your chin."],
+  ["scratchHead","Head scratch","Hand on top of your head."],
+  ["nerd","Nerd","One finger up."],
+  ["tongue","Tongue out","No hands. Stick your tongue out."],
+  ["sideEye","Side eye","No hands. Turn your head."],
+  ["weird","Weird face","No hands. Half-close your eyes."],
+  ["default","Poker face","Straight face."])},
+ {id:"dog",name:"Dog",guide:G(
+  ["pray","Prayge","Both palms pressed together, fingers up."],
+  ["uwu","UwU","Both index fingers pointing at each other."],
+  ["glasses","Adjust glasses","Pinch thumb and finger at your eye."],
+  ["nerd","Nerd","One finger up."],
+  ["stop","Stop","One open palm held up."],
+  ["zoom","Nose","Lean in close to the camera."],
+  ["closedEyes","Eyes closed","Close your eyes for a moment."],
+  ["sideEye","Side eye","Turn your head to the side."],
+  ["confused","Confused","Tilt your head, ear to shoulder."],
+  ["smirk","Smirk","A little closed-mouth smile."],
+  ["default","Neutral","Poker face."])},
+];
+const COMING=[{id:"rowlett",name:"Rowlett"},{id:"pokemon",name:"Pokémon"}];
+const camById=id=>CAMS.find(c=>c.id===id);
+/* exact meme assets from gesturememecam.vercel.app (hotlinked, verified 200) */
+const MEME_BASE="https://gesturememecam.vercel.app/";
+const MEMES={"cat":{"spin":["spin cat.mp4"],"huh":["huh.png"],"sideEye":["side eye cat.jpg"],"lookDown":["side eye.png"],"laugh":["laugh and point .jpg"],"muehehe":["uwucat.jpg","uwucatt.jpg","fingers together muehehe .jpg"],"twoHandsHead":["two hands on head .jpg"],"crashOut":["crashout cat .jpg"],"dance":["two palms up.mp4"],"fist":["punchcat.jpg"],"rockstar":["cat.jpg"],"shhh":["shhcat.jpg"],"nerd":["profcat.jpg","professorcat.jpg"],"coverFace":["hand cover face .jpg"],"palmOut":["hand stretched out, palm facing up .jpg"],"default":["pokercat.jpg"]},"xmas":{"outOfFrame":["out of frame.jpg"],"muehehe":["uwu finger touch.png"],"fist":["punch.png"],"shhh":["shh santa hat.jpg"],"nerd":["nerdd ackshually.png"],"closedEyes":["closed eyes.jpg"],"huh":["huh.jpg"],"lookDown":["judge cat.jpg"],"zoom":["zoom in.png"],"squint":["squint.jpg"],"lilSmile":["lil smile.jpg"],"sideEye":["side .jpg"],"default":["poker cat hat.jpg"]},"hamster":{"glasses":["discord mod.jpg"],"fistHead":["happylollypop.webp"],"thumbsUp":["thumb.jpg"],"thumbsDown":["thumbs down.jpg"],"fingerMouth":["one finger mouth .jpg"],"nerd":["nerd.jpg"],"crossArms":["cross arms .jpg"],"bicep":["bicep.jpg"],"twoHands":["2 arms out .jpg"],"sideEye":["sideyee.jpg"],"default":["pokerham.jpg"]},"monke":{"pray":["pray monke.jpg"],"crossArms":["grumpy side monke.jpg"],"fist":["punche m onke.png"],"fingerMouth":["finger in mouth .jpg"],"nerd":["finger up .jpg"],"pawHead":["pat head.jpg"],"zoom":["zoom in monke.png"],"sideEye":["sideways monke.jpg"],"default":["normal monk.png"]},"piplup":{"cryHands":["cry in bed.jpg","CRY IN BEDd.jpg"],"happy":["happy piplulp.jpg"],"giggle":["hand over mouth giggle.jpg"],"faint":["faint.jpg"],"crossArms":["crossed arms.jpg"],"fist":["punch piplup.jpg"],"pointYell":["point and yell.jpg"],"nerd":["nerdd.jpg"],"shock":["hand over mouth shock.jpg"],"scratchHead":["scratch head .jpg"],"shocked":["shocked .jpg"],"hmphSide":["hand on hip hmph.jpg"],"crying":["cry piplup.jpg"],"yelling":["yelling piplup.jpg"],"smirk":["smirk.jpg"],"headDown":["head down.jpg"],"hmph":["HMPH.jpg"],"default":["piplup poker.jpg","poker.jpg"]},"jigglypuff":{"happy":["happy.jpg"],"coverMouth2":["cover mouth.jpg"],"openMouth":["open mouth.jpg"],"coverMouth":["hand over mouth.jpg"],"handUp":["hold up pen.jpg"],"faint":["faint.jpg"],"fist":["slap slap.jpg","slapp.jpg"],"zoom":["zoom.png"],"evil":["zoom evil.jpg"],"grump":["grump.jpg"],"lookAway":["hmph looking away.jpg"],"cryDown":["cry look down.jpg"],"default":["sit.jpg"]},"chiikawa":{"palmsUp":["fadee.jpg"],"cheekPoke":["cheek poke.jpg"],"monocle":["monocle.jpg"],"cashPhone":["cashhh phone.jpg"],"peace":["2 peace sign.jpg"],"gun":["gun .jpg"],"thumbsUp":["thumbs up .jpg","thumbs upp .jpg","6823b4b3eaae8f6fd7bfce26a503ad10.jpg"],"fist":["fist up .jpg"],"fingerMouth":["finger mouth.jpg"],"chinScratch":["chin scratch.jpg"],"scratchHead":["head scrtch.jpg"],"nerd":["nerd.jpg"],"tongue":["tongue out.jpg"],"sideEye":["side eye.jpg"],"weird":["weird face.jpg"],"default":["poker face.jpg"]},"dog":{"pray":["prayge.jpg"],"uwu":["uwu dog .jpg"],"glasses":["hand pinch glasses .jpg"],"nerd":["nerd finger up .jpg","nerd dog.jpg"],"stop":["stop.jpg"],"zoom":["neutral.jpg"],"closedEyes":["closed eyes.jpg"],"sideEye":["side eye.jpg"],"confused":["confused dog.jpg"],"smirk":["little smirk .jpg"],"default":["neutral 2 .jpg"]},"rowlett":{"default":["rowlett.webp"]},"pokemon":{"default":["laugh pika.jpg"]}};
+const COVER_POS={cat:"50% 25%",xmas:"50% 25%",piplup:"50% 12%"};
+const isVideoFile=f=>/\.mp4$/i.test(f);
+const thumbFile=f=>isVideoFile(f)?f.replace(/\.mp4$/i,".poster.jpg"):f;
+const assetUrl=(cam,file)=>MEME_BASE+"assets/"+encodeURIComponent(cam)+"/"+encodeURIComponent(file);
+const memeFiles=(cam,gesture)=>(MEMES[cam]&&(MEMES[cam][gesture]||MEMES[cam].default))||[];
+const coverFile=cam=>thumbFile(memeFiles(cam,"default")[0]||"");
+function memeImg(cam,gesture,alt=""){
+ const f=memeFiles(cam,gesture)[0];
+ if(!f)return el("span",{html:memeSVG(cam,gesture)});
+ const img=el("img",{src:assetUrl(cam,thumbFile(f)),alt,loading:"lazy"});
+ img.onerror=()=>{const w=el("span",{html:memeSVG(cam,gesture)});img.replaceWith(w)};
+ return img;
+}
+const mediaCache=new Map();
+function preloadPack(pack){
+ for(const files of Object.values(MEMES[pack.id]||{}))for(const f of files){
+  const url=assetUrl(pack.id,f);if(mediaCache.has(url))continue;
+  if(isVideoFile(f)){const v=el("video",{src:url,muted:"",loop:"",playsinline:"",preload:"auto",poster:assetUrl(pack.id,thumbFile(f))});v.muted=true;mediaCache.set(url,v)}
+  else{const img=new Image();img.decoding="async";img.src=url;mediaCache.set(url,img)}
+ }
+}
+
+/* ---------- shell: nav, crumbs, theme, share ---------- */
+function buildNav(){
+ nav.replaceChildren(
+  el("div",{class:"nav-label",text:"Cams"}),
+  ...CAMS.map(c=>el("a",{class:"nav-item","data-id":c.id,href:"#/"+c.id},
+    el("span",{class:"nav-thumb",style:`background:${SPECIES[c.id].bg}`},memeImg(c.id,"default")),
+    el("span",{text:c.name}))),
+  el("div",{class:"nav-label",text:"Coming soon"}),
+  ...COMING.map(c=>el("a",{class:"nav-item","data-id":c.id,href:"#/"+c.id},
+    el("span",{class:"nav-thumb",style:`background:${SPECIES[c.id].bg}`},memeImg(c.id,"default")),
+    el("span",{text:c.name}),el("span",{class:"nav-tag",text:"Soon"})))
+ );
+}
+function setActive(id,trail){
+ for(const a of nav.querySelectorAll(".nav-item"))a.classList.toggle("active",a.dataset.id===id);
+ crumbs.replaceChildren(...trail.map(([label,href])=>el("li",{},href?el("a",{href,text:label}):el("span",{text:label}))));
+}
+const narrow=()=>matchMedia("(max-width:820px)").matches;
+function closeMobile(){root.dataset.sidebarMobile="closed";$("#scrim").hidden=true}
+$("#sidebarToggle").addEventListener("click",()=>{
+ if(narrow()){const open=root.dataset.sidebarMobile!=="open";root.dataset.sidebarMobile=open?"open":"closed";$("#scrim").hidden=!open}
+ else{const closed=root.dataset.sidebar!=="closed";root.dataset.sidebar=closed?"closed":"open";store.set("sidebar",closed?"closed":"open")}
+});
+$("#scrim").addEventListener("click",closeMobile);
+$("#themeBtn").addEventListener("click",()=>{
+ const dark=root.dataset.theme!=="dark";root.dataset.theme=dark?"dark":"light";store.set("theme",root.dataset.theme);
+});
+$("#shareBtn").addEventListener("click",async()=>{
+ try{await navigator.clipboard.writeText(location.href);toast("Link copied")}
+ catch{toast(location.href)}
+});
+
+/* ---------- home & gallery ---------- */
+function renderHome(){
+ stopLoop();closeMobile();setActive("home",[["Cams","#/home"]]);
+ const tiles=[
+  ...CAMS.map(c=>({id:c.id,name:c.name,soon:false})),
+  ...COMING.map(c=>({id:c.id,name:c.name,soon:true})),
+ ];
+ view.replaceChildren(
+  el("div",{class:"home-hero"},
+   el("h1",{class:"home-title",text:"Gesture Meme Cam"}),
+   el("p",{class:"home-sub",text:"Make faces or gestures for matching memes to pop up"})),
+  el("div",{class:"tiles"},tiles.map(t=>el("a",{class:"tile"+(t.soon?" soon":""),href:"#/"+t.id},
+   el("div",{class:"tile-img",style:`background:${SPECIES[t.id].bg}`},(()=>{const i=memeImg(t.id,"default",t.name);if(COVER_POS[t.id])i.style.objectPosition=COVER_POS[t.id];return i})()),
+   el("div",{class:"tile-cap"},
+    el("span",{class:"tile-avatar",style:`background:${SPECIES[t.id].bg}`},memeImg(t.id,"default")),
+    el("span",{class:"tile-name",text:t.name}),
+    t.soon?el("span",{class:"tile-tag",text:"Soon"}):null)))),
+  el("p",{class:"credits",text:"Memes from @catherinee.md's Gesture Meme Cam · video never leaves your device"})
+ );
+}
+function renderGallery(item){
+ stopLoop();closeMobile();setActive(item.id,[["Cams","#/home"],["Coming soon"],[item.name]]);
+ const grid=el("div",{class:"gallery"});
+ view.replaceChildren(el("div",{class:"gallery-wrap"},
+  el("div",{class:"eyebrow",text:"Coming soon"}),
+  el("h1",{class:"title",text:item.name}),
+  el("p",{class:"lede",text:"The pics are ready but there's no gesture detector for this one yet."}),
+  grid
+ ));
+ fetch(MEME_BASE+"assets/manifest.json").then(r=>r.ok?r.json():{}).then(m=>{
+  const files=m[item.id]||[];
+  grid.replaceChildren(...files.map(f=>{
+   const img=el("img",{src:assetUrl(item.id,thumbFile(f)),alt:f,loading:"lazy",title:f});
+   img.onerror=()=>img.replaceWith(el("span",{html:memeSVG(item.id,"default")}));
+   return el("div",{class:"g",style:`background:${SPECIES[item.id].bg}`},img);
+  }));
+  if(!files.length)grid.append(el("p",{class:"lede",text:"No pics found."}));
+ }).catch(()=>grid.append(el("p",{class:"lede",text:"Couldn't load the pics."})));
+}
+
+/* ---------- detection engine ---------- */
+let stream=null,handTask=null,faceTask=null,raf=0,active=null,lastTs=0;
+let handColor=store.get("handColor","#22c55e"),faceDots=store.get("faceDots","1")==="1",debugOn=store.get("debug","0")==="1";
+const HAND_LINKS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function fingerUp(lm,tip,pip){return lm[tip].y<lm[pip].y-0.02}
+function classifyHand(lm){
+ const f={index:fingerUp(lm,8,6),middle:fingerUp(lm,12,10),ring:fingerUp(lm,16,14),pinky:fingerUp(lm,20,18)};
+ const scale=dist(lm[0],lm[9])||1e-6;
+ f.thumbOut=dist(lm[4],lm[17])/scale>1.0;
+ f.thumbUp=lm[4].y<lm[3].y-0.03&&lm[4].y<lm[2].y;
+ f.thumbDown=lm[4].y>lm[3].y+0.03&&lm[4].y>lm[2].y;
+ f.curled=[f.index,f.middle,f.ring,f.pinky].filter(x=>!x).length;
+ f.pinch=dist(lm[4],lm[8])/scale<0.42;
+ f.indexOnly=f.index&&!f.middle&&!f.ring&&!f.pinky;
+ f.open=f.curled===0;
+ f.fist=f.curled===4&&!f.thumbUp&&!f.thumbDown;
+ f.peace=f.index&&f.middle&&!f.ring&&!f.pinky;
+ f.gun=f.index&&f.thumbOut&&!f.middle&&!f.ring;
+ f.shaka=f.thumbOut&&f.pinky&&!f.index&&!f.middle&&!f.ring;
+ f.ok=f.pinch&&f.middle&&f.ring;
+ return {...f,lm,wrist:lm[0],palm:lm[9],indexTip:lm[8],scale};
+}
+async function ensureModels(say){
+ if(handTask&&faceTask)return;
+ say("Loading hand + face tracking…");
+ const vision=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+ const fileset=await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+ const mk=async(Task,model,opts)=>{
+  for(const delegate of["GPU","CPU"]){
+   try{return await Task.createFromOptions(fileset,{baseOptions:{modelAssetPath:model,delegate},runningMode:"VIDEO",...opts})}
+   catch(e){if(delegate==="CPU")throw e}
+  }};
+ handTask=await mk(vision.HandLandmarker,"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",{numHands:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+ faceTask=await mk(vision.FaceLandmarker,"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",{numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true,minFaceDetectionConfidence:.5,minFacePresenceConfidence:.5,minTrackingConfidence:.5});
+}
+function faceInfo(res){
+ if(!res?.faceLandmarks?.length)return null;
+ const lm=res.faceLandmarks[0];
+ const bs={};for(const c of res.faceBlendshapes?.[0]?.categories||[])bs[c.categoryName]=c.score;
+ const mouth={x:(lm[13].x+lm[14].x)/2,y:(lm[13].y+lm[14].y)/2};
+ const width=dist(lm[234],lm[454])||0.2;
+ // head turn from nose offset between cheeks; tilt from eye line
+ const yaw=((lm[1].x-lm[234].x)/(lm[454].x-lm[234].x||1)-0.5)*90;
+ const roll=Math.atan2(lm[263].y-lm[33].y,lm[263].x-lm[33].x)*180/Math.PI;
+ const pitch=(lm[1].y-((lm[33].y+lm[263].y)/2))/width*40-8;
+ return {lm,bs,mouth,width,yaw,roll,pitch,
+  jaw:bs.jawOpen||0,smile:Math.max(bs.mouthSmileLeft||0,bs.mouthSmileRight||0),
+  brow:bs.browInnerUp||0,wide:Math.max(bs.eyeWideLeft||0,bs.eyeWideRight||0),
+  blink:Math.min(bs.eyeBlinkLeft||0,bs.eyeBlinkRight||0),
+  squint:Math.max(bs.eyeSquintLeft||0,bs.eyeSquintRight||0),
+  frown:Math.max(bs.mouthFrownLeft||0,bs.mouthFrownRight||0),
+  tongue:bs.tongueOut||0};
+}
+/* generic gesture vocabulary, then each cam picks what it has */
+function detect(hands,face,motion){
+ const has=g=>active.pack.guide.some(x=>x.id===g);
+ const pick=(...gs)=>{for(const g of gs)if(has(g))return g;return null};
+ const F=face, H=hands;
+ if(!F&&!H.length)return pick("outOfFrame","default");
+ if(motion>0.055&&has("spin"))return "spin";
+ if(H.length===2){
+  const[a,b]=H;
+  if(a.indexOnly&&b.indexOnly&&dist(a.indexTip,b.indexTip)/((a.scale+b.scale)/2)<1.5)return pick("muehehe","uwu","cheekPoke");
+  if(a.open&&b.open&&dist(a.palm,b.palm)<0.16)return pick("pray");
+  if(F&&a.palm.y<F.mouth.y-F.width*1.05&&b.palm.y<F.mouth.y-F.width*1.05)return pick("twoHandsHead","cryHands","scratchHead");
+  if(F&&a.fist&&b.fist&&Math.abs(a.palm.y-F.mouth.y)<0.3&&Math.abs(b.palm.y-F.mouth.y)<0.3)return pick("crashOut","fist");
+  if(a.open&&b.open){const ys=[a.palm.y,b.palm.y].sort();if(ys[0]<0.36&&ys[1]>0.62)return pick("dance","twoHands");
+   if(a.palm.y>0.62&&b.palm.y>0.62)return pick("palmsUp","twoHands");
+   return pick("twoHands","palmsUp","dance");}
+  if(F&&dist(a.palm,F.mouth)/F.width<1.15&&dist(b.palm,F.mouth)/F.width<1.15){
+   if(F.smile>0.35)return pick("happy","giggle","coverMouth2");
+   return pick("coverMouth2","giggle","happy");}
+  if(a.palm.y>0.55&&b.palm.y>0.55&&dist(a.palm,b.palm)<0.3)return pick("crossArms","faint","palmsUp");
+  return pick("twoHands","crossArms","default");
+ }
+ if(H.length===1){
+  const h=H[0];
+  if(F&&F.jaw>0.5)return pick("laugh","pointYell","openMouth","yelling");
+  if(h.shaka)return pick("rockstar","fist");
+  if(h.peace)return pick("peace","nerd");
+  if(h.gun)return pick("gun","nerd");
+  if(h.ok&&F&&dist(h.palm,F.mouth)/F.width<1.6)return pick("monocle","glasses","nerd");
+  if(h.pinch&&F&&dist(h.indexTip,F.mouth)/F.width<1.7)return pick("glasses","nerd");
+  if(h.thumbUp&&h.curled>=3)return pick("thumbsUp","fist");
+  if(h.thumbDown&&h.curled>=3)return pick("thumbsDown","fist");
+  if(h.indexOnly){
+   if(F&&dist(h.indexTip,F.mouth)/F.width<0.62)return pick("shhh","fingerMouth");
+   return pick("nerd","pointYell");
+  }
+  if(h.fist){
+   if(F&&h.palm.y<F.mouth.y-F.width*0.55)return pick("bicep","fistHead","fist");
+   if(F&&Math.abs(h.palm.x-F.mouth.x)>F.width*1.5&&h.palm.y<F.mouth.y)return pick("fistHead","bicep","fist");
+   return pick("fist");
+  }
+  if(F){
+   const d=dist(h.palm,F.mouth)/F.width;
+   if(h.palm.y<F.mouth.y-F.width*1.15)return pick("scratchHead","pawHead","handUp","fistHead");
+   if(Math.abs(h.palm.x-F.mouth.x)>F.width*1.7&&h.palm.y<F.mouth.y+F.width*0.4)return pick("cashPhone","handUp","fistHead");
+   if(d<0.85)return pick("coverFace","coverMouth","shock","fingerMouth");
+   if(d<1.25&&F.jaw>0.28)return pick("shock","openMouth","coverMouth");
+   if(h.palm.y>F.mouth.y+F.width*0.75&&Math.abs(h.palm.x-F.mouth.x)<F.width*0.9)return pick("chinScratch","crossArms");
+  }
+  if(h.open)return pick("stop","palmOut","handUp");
+  return pick("default");
+ }
+ /* face only */
+ if(F){
+  if(F.width>0.52)return pick(F.pitch<-6?"evil":"zoom","zoom");
+  if(F.jaw>0.32&&F.wide>0.12)return pick("huh","shocked","yelling");
+  if(F.blink>0.55&&F.jaw>0.22)return pick("closedEyes","hmph","default");
+  if(F.blink>0.6)return pick("closedEyes","hmph","default");
+  if(F.tongue>0.25)return pick("tongue","smirk");
+  if(Math.abs(F.yaw)>17)return pick("sideEye","lookAway","hmphSide","grump");
+  if(F.pitch>13)return pick("lookDown","cryDown","headDown","sideEye");
+  if(F.pitch<-13)return pick("lookDown","evil","sideEye");
+  if(Math.abs(F.roll)>15)return pick("confused","sideEye");
+  if(F.jaw>0.42)return pick(F.frown>0.3?"crying":"yelling","huh","shocked");
+  if(F.squint>0.42&&F.smile>0.3)return pick("smirk","lilSmile","squint");
+  if(F.squint>0.45)return pick("squint","weird","hmph","smirk");
+  if(F.smile>0.32)return pick("lilSmile","smirk","happy");
+  if(F.frown>0.35)return pick("headDown","grump","crying");
+ }
+ return pick("default");
+}
+
+/* ---------- cam view ---------- */
+function showGesture(id,force=false){
+ if(!active)return;
+ const g=active.pack.guide.find(x=>x.id===id)||active.pack.guide.at(-1);
+ if(active.current===g.id&&!force)return;
+ active.current=g.id;
+ const art=active.ui.art;
+ const files=memeFiles(active.pack.id,g.id);
+ const file=files[Math.floor(Math.random()*files.length)];
+ let media;
+ if(file&&isVideoFile(file)){
+  const url=assetUrl(active.pack.id,file);
+  media=mediaCache.get(url);
+  if(!media||media.tagName!=="VIDEO"){media=el("video",{src:url,muted:"",loop:"",playsinline:"",preload:"auto",poster:assetUrl(active.pack.id,thumbFile(file))});media.muted=true;mediaCache.set(url,media)}
+  media.currentTime=0;media.play().catch(()=>{});
+ }else if(file){
+  media=el("img",{src:assetUrl(active.pack.id,file),alt:g.name});
+  media.onerror=()=>{art.innerHTML=memeSVG(active.pack.id,g.id)};
+ }else{
+  art.innerHTML=memeSVG(active.pack.id,g.id);media=null;
+ }
+ if(media){
+  for(const old of art.querySelectorAll("video"))if(old!==media)old.pause();
+  art.replaceChildren(media);
+ }
+ art.classList.remove("pop");void art.offsetWidth;art.classList.add("pop");
+ active.ui.memeName.textContent=g.name;
+ active.ui.memeHow.textContent=g.how;
+ for(const li of active.ui.guideList.children)li.classList.toggle("active",li.dataset.gesture===g.id);
+}
+function renderCam(pack){
+ stopLoop();closeMobile();store.set("lastCam",pack.id);
+ setActive(pack.id,[["Cams","#/home"],[pack.name]]);
+ const status=el("div",{class:"status"});
+ const startBtn=el("button",{class:"btn",html:'<svg class="ic" viewBox="0 0 20 20"><circle cx="10" cy="10.5" r="3.4"/><rect x="2.5" y="5" width="15" height="11" rx="2.5"/><path d="M7 5 8 3.5h4L13 5"/></svg><span>Allow camera</span>'});
+ const overlay=el("div",{class:"cam-overlay"},
+  el("div",{html:'<svg class="ic lens" viewBox="0 0 20 20"><circle cx="10" cy="10.5" r="3.4"/><rect x="2.5" y="5" width="15" height="11" rx="2.5"/><path d="M7 5 8 3.5h4L13 5"/></svg>'}),
+  el("p",{text:"Allow your camera to start. Video stays on this device."}),
+  startBtn,status);
+ const video=el("video",{autoplay:"",playsinline:"",muted:""});
+ const canvas=el("canvas");
+ const hud=el("pre",{class:"hud",hidden:!debugOn});
+ const camPane=el("div",{class:"pane cam-pane"},video,canvas,overlay,hud);
+ const art=el("div",{class:"meme-art"});
+ const memeName=el("div",{class:"meme-name"});
+ const memeHow=el("div",{class:"meme-how"});
+ const memePane=el("div",{class:"pane meme-pane",style:`background:${SPECIES[pack.id].bg}`},art,el("div",{class:"meme-cap"},memeName,memeHow));
+
+ const guideList=el("ul",{class:"guide-list"},pack.guide.map(g=>
+  el("li",{},el("button",{class:"guide-item","data-gesture":g.id,title:"Tap to preview",onclick:()=>{showGesture(g.id,true);toast(g.name+" — now try the pose!")}},
+   (()=>{const files=memeFiles(pack.id,g.id);const duo=pack.id==="jigglypuff"&&g.id==="fist"&&files.length>1;
+    const th=el("span",{class:"guide-thumb"+(duo?" duo":""),style:`background:${SPECIES[pack.id].bg}`});
+    for(const f of(duo?files.slice(0,2):files.slice(0,1))){
+     const img=el("img",{src:assetUrl(pack.id,thumbFile(f)),alt:"",loading:"lazy"});
+     img.onerror=()=>img.replaceWith(el("span",{html:memeSVG(pack.id,g.id)}));
+     th.append(img);
+    }
+    if(!files.length)th.innerHTML=memeSVG(pack.id,g.id);
+    return th})(),
+   el("span",{},el("div",{class:"guide-name",text:g.name}),el("div",{class:"guide-how",text:g.how}))))));
+ /* guide-item active toggling targets buttons */
+ const debugBtn=el("button",{class:"chip","aria-pressed":String(debugOn),title:"Show the numbers the detector is using",text:"Debug",
+  onclick:()=>{debugOn=!debugOn;store.set("debug",debugOn?"1":"0");debugBtn.setAttribute("aria-pressed",String(debugOn));hud.hidden=!debugOn}});
+ const dotsBtn=el("button",{class:"chip","aria-pressed":String(faceDots),title:"Show the face-tracking dots on your face",text:"Face dots",
+  onclick:()=>{faceDots=!faceDots;store.set("faceDots",faceDots?"1":"0");dotsBtn.setAttribute("aria-pressed",String(faceDots))}});
+ const colors=[["Classic green","#22c55e"],["White","#ffffff"],["Pink","#ec4899"],["Cyan","#06b6d4"],["Yellow","#eab308"]];
+ const swatches=el("div",{class:"swatches"},colors.map(([label,c])=>
+  el("button",{class:"swatch",title:label,"aria-label":label,"aria-pressed":String(handColor===c),style:`background:${c};border-color:${handColor===c?"var(--ink)":"rgba(0,0,0,.15)"}`,
+   onclick:ev=>{handColor=c;store.set("handColor",c);for(const s of swatches.children)s.style.borderColor="rgba(0,0,0,.15)";ev.currentTarget.style.borderColor="var(--ink)"}})));
+ const panel=el("aside",{class:"panel",id:"panel","aria-label":pack.name+" options"},
+  el("div",{class:"panel-head"},
+   el("div",{},el("div",{class:"eyebrow",text:pack.guide.length+" gestures"}),el("h1",{class:"title",text:pack.name})),
+   el("button",{class:"icon-btn","aria-label":"Close panel",title:"Close",html:'<svg class="ic" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></svg>',onclick:()=>setPanel(false)})),
+  el("div",{class:"panel-controls"},debugBtn,dotsBtn),
+  el("div",{class:"eyebrow panel-label",text:"Hand colour"}),swatches,
+  el("div",{class:"eyebrow panel-label",text:"Gestures"}),guideList,
+  el("p",{class:"guide-note",text:"Listed in the order they're checked: when a pose fits two gestures, the earlier one wins. Hold a pose for a moment and the meme switches. Tap any gesture to preview it."}));
+ const tab=el("button",{class:"panel-tab",title:"Gestures and options",
+  html:'<svg class="ic" viewBox="0 0 20 20"><path d="M12.5 5 7.5 10l5 5"/></svg><span>Gestures</span>',
+  onclick:()=>setPanel(root.dataset.panel!=="open")});
+ function setPanel(open){root.dataset.panel=open?"open":"closed";store.set("panel",open?"open":"closed")}
+ setPanel(store.get("panel","closed")==="open");
+
+ view.replaceChildren(el("div",{class:"stage"},camPane,memePane),tab,panel);
+ active={pack,ui:{video,canvas,overlay,status,startBtn,hud,art,memeName,memeHow,guideList:guideList.querySelectorAll?guideList:guideList},
+  current:null,candidate:"default",streak:0,prevFaceX:null,motion:0};
+ /* guideList children are li>button; fix active toggling */
+ active.ui.guideList={children:[...guideList.querySelectorAll(".guide-item")]};
+ preloadPack(pack);
+ showGesture("default",true);
+
+ startBtn.addEventListener("click",async()=>{
+  startBtn.hidden=true;
+  const label=el("span");status.replaceChildren(el("div",{class:"spinner"}),label);
+  const say=t=>label.textContent=t;
+  try{
+   say("Asking for camera…");
+   if(!stream)stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:960},height:{ideal:720}},audio:false});
+   video.srcObject=stream;await video.play();
+   await ensureModels(say);
+   overlay.hidden=true;
+   startLoop();
+  }catch(err){
+   console.error(err);
+   overlay.hidden=false;startBtn.hidden=false;
+   startBtn.querySelector("span").textContent="Try again";
+   status.textContent=err?.name==="NotAllowedError"?"Camera permission was blocked. Allow it in your browser settings, then try again."
+    :err?.name==="NotFoundError"?"No camera found on this device."
+    :"Couldn't start: "+(err?.message||err);
+  }
+ });
+ if(stream){video.srcObject=stream;video.play().catch(()=>{});if(handTask&&faceTask){overlay.hidden=true;startLoop()}}
+}
+function startLoop(){
+ cancelAnimationFrame(raf);
+ const tick=()=>{
+  raf=requestAnimationFrame(tick);
+  if(!active||!handTask||!faceTask)return;
+  const{video,canvas,hud}=active.ui;
+  if(video.readyState<2)return;
+  const now=performance.now();
+  if(now-lastTs<33)return;lastTs=now;
+  let handRes,faceRes;
+  try{handRes=handTask.detectForVideo(video,now);faceRes=faceTask.detectForVideo(video,now+1)}catch{return}
+  const hands=(handRes.landmarks||[]).map(classifyHand);
+  const face=faceInfo(faceRes);
+  if(face&&active.prevFaceX!=null)active.motion=active.motion*0.82+Math.abs(face.mouth.x-active.prevFaceX)*0.18;
+  if(face)active.prevFaceX=face.mouth.x;else active.motion*=0.9;
+  /* overlay drawing */
+  const r=canvas.parentElement.getBoundingClientRect();
+  if(canvas.width!==Math.round(r.width)){canvas.width=r.width;canvas.height=r.height}
+  const ctx=canvas.getContext("2d");ctx.clearRect(0,0,canvas.width,canvas.height);
+  const px=p=>[p.x*canvas.width,p.y*canvas.height];
+  if(face&&faceDots){ctx.fillStyle="rgba(255,255,255,.55)";for(let i=0;i<face.lm.length;i+=4){const[x,y]=px(face.lm[i]);ctx.beginPath();ctx.arc(x,y,1.6,0,7);ctx.fill()}}
+  ctx.strokeStyle=handColor;ctx.lineWidth=3;ctx.lineCap="round";
+  for(const h of hands){for(const[a,b]of HAND_LINKS){const[x1,y1]=px(h.lm[a]),[x2,y2]=px(h.lm[b]);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+   ctx.fillStyle=handColor;for(const p of h.lm){const[x,y]=px(p);ctx.beginPath();ctx.arc(x,y,3.4,0,7);ctx.fill()}}
+  const g=detect(hands,face,active.motion)||"default";
+  if(g===active.candidate)active.streak++;else{active.candidate=g;active.streak=1}
+  const need=g==="default"?14:4;
+  if(active.streak>=need)showGesture(g);
+  if(debugOn&&face)hud.textContent=`hands ${hands.length}  yaw ${face.yaw.toFixed(0)}°  pitch ${face.pitch.toFixed(0)}°  roll ${face.roll.toFixed(0)}°\njaw ${face.jaw.toFixed(2)}  smile ${face.smile.toFixed(2)}  brow ${face.brow.toFixed(2)}  wide ${face.wide.toFixed(2)}\nblink ${face.blink.toFixed(2)}  squint ${face.squint.toFixed(2)}  motion ${active.motion.toFixed(3)}\n→ ${g} (${active.streak})`;
+  else if(debugOn)hud.textContent=`hands ${hands.length}  no face\n→ ${g} (${active.streak})`;
+ };
+ tick();
+}
+function stopLoop(){cancelAnimationFrame(raf);active=null;root.dataset.panel="closed"}
+
+/* ---------- router ---------- */
+function route(){
+ const id=(location.hash.replace(/^#\//,"")||"home").split("?")[0];
+ if(id==="home"||id==="")return renderHome();
+ const pack=camById(id);if(pack)return renderCam(pack);
+ const soon=COMING.find(c=>c.id===id);if(soon)return renderGallery(soon);
+ renderHome();
+}
+buildNav();
+addEventListener("hashchange",route);
+route();
+</script>
+</body>
+</html>
