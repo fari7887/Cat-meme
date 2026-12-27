@@ -1,0 +1,116 @@
+{
+  "title": "The Last Train at Dawn",
+  "slug": "demo",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "head_sec": 0.35,
+  "tail_sec": 0.5,
+  "scenes": [
+    {
+      "id": "scene1_platform",
+      "title": "The platform, before dawn",
+      "start_sec": 0.0,
+      "end_sec": 4.922,
+      "duration_sec": 4.922
+    },
+    {
+      "id": "scene2_arrival",
+      "title": "Theo arrives",
+      "start_sec": 4.922,
+      "end_sec": 9.594,
+      "duration_sec": 4.672
+    },
+    {
+      "id": "scene3_letter",
+      "title": "The letter under the bench",
+      "start_sec": 9.594,
+      "end_sec": 16.566,
+      "duration_sec": 6.972
+    },
+    {
+      "id": "scene4_sunrise",
+      "title": "Stay until sunrise",
+      "start_sec": 16.566,
+      "end_sec": 20.805,
+      "duration_sec": 4.239
+    }
+  ],
+  "lines": [
+    {
+      "id": "s1_mina",
+      "scene_id": "scene1_platform",
+      "character": "mina",
+      "text": "I thought the 6:10 would take you away before I could say goodbye.",
+      "wav": "s1_mina.wav",
+      "start_sec": 0.35,
+      "end_sec": 4.422,
+      "duration_sec": 4.072,
+      "onset_frame": 10,
+      "onset_sec": 0.35
+    },
+    {
+      "id": "s2_theo",
+      "scene_id": "scene2_arrival",
+      "character": "theo",
+      "text": "Then say it now, Mina. The platform is empty and I am still here.",
+      "wav": "s2_theo.wav",
+      "start_sec": 5.272,
+      "end_sec": 9.094,
+      "duration_sec": 3.822,
+      "onset_frame": 158,
+      "onset_sec": 5.272
+    },
+    {
+      "id": "s3_mina",
+      "scene_id": "scene3_letter",
+      "character": "mina",
+      "text": "I kept your letter under this bench for a whole year. I was too afraid to ask you to stay.",
+      "wav": "s3_mina.wav",
+      "start_sec": 9.944,
+      "end_sec": 16.066,
+      "duration_sec": 6.122,
+      "onset_frame": 298,
+      "onset_sec": 9.944
+    },
+    {
+      "id": "s4_theo",
+      "scene_id": "scene4_sunrise",
+      "character": "theo",
+      "text": "Then stay until sunrise. We can miss every train together.",
+      "wav": "s4_theo.wav",
+      "start_sec": 16.916,
+      "end_sec": 20.305,
+      "duration_sec": 3.389,
+      "onset_frame": 507,
+      "onset_sec": 16.916
+    }
+  ],
+  "sfx_cues": [
+    {
+      "type": "chime",
+      "scene_id": "scene1_platform",
+      "start_sec": 0.08,
+      "note": "distant station chime as the scene opens"
+    },
+    {
+      "type": "whoosh",
+      "scene_id": "scene2_arrival",
+      "start_sec": 4.972,
+      "note": "train air-brake sigh as Theo steps in"
+    },
+    {
+      "type": "paper",
+      "scene_id": "scene3_letter",
+      "start_sec": 11.044,
+      "note": "paper handled as Mina gestures to the bench"
+    },
+    {
+      "type": "chime",
+      "scene_id": "scene4_sunrise",
+      "start_sec": 16.666,
+      "note": "soft resolving chime under the final line"
+    }
+  ],
+  "total_duration_sec": 20.805
+}

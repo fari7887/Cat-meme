@@ -1,0 +1,236 @@
+{
+  "format": "vellum.vertical-video/v1",
+  "version": 1,
+  "title": "The Last Train at Dawn",
+  "slug": "demo",
+  "language": "en",
+  "video": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "libx264",
+    "pix_fmt": "yuv420p",
+    "crf": 18,
+    "preset": "medium",
+    "faststart": true
+  },
+  "audio": {
+    "sample_rate": 48000,
+    "channels": 2,
+    "target_lufs": -14.0,
+    "true_peak_dbtp": -1.5,
+    "music_db_below_voice": -20.0,
+    "sfx_db_below_voice": -12.0
+  },
+  "timing": {
+    "head_sec": 0.35,
+    "tail_sec": 0.5,
+    "inter_line_gap_sec": 0.12
+  },
+  "characters": {
+    "mina": {
+      "display_name": "Mina",
+      "voice": {
+        "engine": "piper",
+        "model": "en_US-amy-medium",
+        "speaker": 0
+      },
+      "palette": {
+        "skin": "#ffd9c2",
+        "skin_shadow": "#e8a987",
+        "hair": "#4a2438",
+        "hair_shadow": "#331726",
+        "eyes": "#8a4b12",
+        "outfit": "#c65b3f",
+        "outfit_shadow": "#9c3f28",
+        "accent": "#ffe8c8",
+        "outline": "#33231f",
+        "blush": "#ff9d8a"
+      },
+      "hair_style": "long"
+    },
+    "theo": {
+      "display_name": "Theo",
+      "voice": {
+        "engine": "piper",
+        "model": "en_US-lessac-medium",
+        "speaker": 0
+      },
+      "palette": {
+        "skin": "#f2c49b",
+        "skin_shadow": "#d99a68",
+        "hair": "#2e211d",
+        "hair_shadow": "#1d1411",
+        "eyes": "#5b3a1e",
+        "outfit": "#2f6f73",
+        "outfit_shadow": "#1f4c4f",
+        "accent": "#f4ead8",
+        "outline": "#2b201b",
+        "blush": "#ff9d8a"
+      },
+      "hair_style": "curly"
+    }
+  },
+  "scenes": [
+    {
+      "id": "scene1_platform",
+      "title": "The platform, before dawn",
+      "background": "platform_dawn",
+      "camera": "wide",
+      "mood": "anticipation",
+      "staging": [
+        {
+          "character": "mina",
+          "role": "speaker",
+          "x": 0.5,
+          "base_y": 0.715,
+          "height_frac": 0.52,
+          "flip": 1
+        }
+      ],
+      "lines": [
+        {
+          "id": "s1_mina",
+          "character": "mina",
+          "text": "I thought the 6:10 would take you away before I could say goodbye."
+        }
+      ],
+      "sfx": [
+        {
+          "type": "chime",
+          "offset_sec": 0.08,
+          "note": "distant station chime as the scene opens"
+        }
+      ],
+      "listener_reaction": null
+    },
+    {
+      "id": "scene2_arrival",
+      "title": "Theo arrives",
+      "background": "street_dusk",
+      "camera": "medium",
+      "mood": "relief",
+      "staging": [
+        {
+          "character": "mina",
+          "role": "listener",
+          "x": 0.3,
+          "base_y": 0.72,
+          "height_frac": 0.46,
+          "flip": 1
+        },
+        {
+          "character": "theo",
+          "role": "speaker",
+          "x": 0.68,
+          "base_y": 0.725,
+          "height_frac": 0.5,
+          "flip": -1
+        }
+      ],
+      "lines": [
+        {
+          "id": "s2_theo",
+          "character": "theo",
+          "text": "Then say it now, Mina. The platform is empty and I am still here."
+        }
+      ],
+      "sfx": [
+        {
+          "type": "whoosh",
+          "offset_sec": 0.05,
+          "note": "train air-brake sigh as Theo steps in"
+        }
+      ],
+      "listener_reaction": {
+        "character": "mina",
+        "at_sec": 0.9,
+        "duration_sec": 1.4
+      }
+    },
+    {
+      "id": "scene3_letter",
+      "title": "The letter under the bench",
+      "background": "letter_close",
+      "camera": "close",
+      "mood": "confession",
+      "staging": [
+        {
+          "character": "mina",
+          "role": "speaker",
+          "x": 0.34,
+          "base_y": 0.73,
+          "height_frac": 0.57,
+          "flip": 1
+        },
+        {
+          "character": "theo",
+          "role": "listener",
+          "x": 0.7,
+          "base_y": 0.735,
+          "height_frac": 0.59,
+          "flip": -1
+        }
+      ],
+      "lines": [
+        {
+          "id": "s3_mina",
+          "character": "mina",
+          "text": "I kept your letter under this bench for a whole year. I was too afraid to ask you to stay."
+        }
+      ],
+      "sfx": [
+        {
+          "type": "paper",
+          "offset_sec": 1.45,
+          "note": "paper handled as Mina gestures to the bench"
+        }
+      ],
+      "listener_reaction": {
+        "character": "theo",
+        "at_sec": 1.1,
+        "duration_sec": 1.6
+      }
+    },
+    {
+      "id": "scene4_sunrise",
+      "title": "Stay until sunrise",
+      "background": "sunrise_wide",
+      "camera": "wide",
+      "mood": "resolve",
+      "staging": [
+        {
+          "character": "theo",
+          "role": "speaker",
+          "x": 0.32,
+          "base_y": 0.72,
+          "height_frac": 0.45,
+          "flip": -1
+        },
+        {
+          "character": "mina",
+          "role": "listener",
+          "x": 0.68,
+          "base_y": 0.72,
+          "height_frac": 0.43,
+          "flip": 1
+        }
+      ],
+      "lines": [
+        {
+          "id": "s4_theo",
+          "character": "theo",
+          "text": "Then stay until sunrise. We can miss every train together."
+        }
+      ],
+      "sfx": [
+        {
+          "type": "chime",
+          "offset_sec": 0.1,
+          "note": "soft resolving chime under the final line"
+        }
+      ],
+      "listener_reaction": null
+    }
+  ]
+}
