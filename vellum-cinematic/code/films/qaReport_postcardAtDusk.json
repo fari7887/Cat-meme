@@ -1,0 +1,127 @@
+{
+  "film": "postcardAtDusk",
+  "title": "The Postcard at Dusk",
+  "durationSec": 17.5,
+  "gateCompile": true,
+  "gateRender": true,
+  "gateVisual": "pending-human-inspection",
+  "errors": [],
+  "warns": [],
+  "checks": [
+    {
+      "id": "schema",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "proportionsMatchVellum",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "anatomyValid(warns)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "axisStable",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "rule30",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "lensMatchSR",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "eyelineMatch",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "moveHasReason",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "perspectiveValid+cameraNotClipping",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "auVectorValid+auProgressionValid",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "auProgression(warns)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "bodyRangesValid",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "bodyCluster+motion(warns)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "timingValid(reactionDelays)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "assetsPresent+assetsAnchored",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "lightContinuous",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "lightTemp(warns)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "transitionValid",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "audioSynced",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "audioSpec(warns)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "filamentDiscipline(warn)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "qaRenderNumeric",
+      "status": "PASS",
+      "detail": "36 frames sampled, deterministic"
+    },
+    {
+      "id": "irisRatioConstant",
+      "status": "PASS",
+      "detail": "irisRatio=0.82 (Rule 2)"
+    }
+  ]
+}

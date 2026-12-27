@@ -1,0 +1,3 @@
+shot_id,scene_id,duration_s,size,lens_mm_intent,camera_move,move_or_stillness_reason,subject,characters_in_frame,emotion_beat,light_intent,assets,filament,audio_note
+s1_1,s1_example,4.5,WS,environment,static,"establishing stillness: geography first",Mara,Mara,anticipation,normal,,false,"waves bed, music -28"
+s2_2,s2_example,5.0,CU,intimate,static,"reaction > dialogue: hold still CU",Tomas,Tomas,devastating-news,dramatic,letter,true,"FULL SILENCE declared"

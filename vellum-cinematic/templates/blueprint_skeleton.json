@@ -1,0 +1,49 @@
+{
+  "_comment": "VELLUM BLUEPRINT SKELETON — copy, rename, fill every field. Mirrors compile.js expectations: shots is an OBJECT MAP keyed by shot id (each shot also carries its own id); scenes[].shots lists shot ids in order. Validate with: node code/qa_harness.js <yourFilm>",
+  "title": "Untitled — replace me",
+  "logline": "One sentence: who wants what, and what stops them feeling it simply?",
+  "vellum": { "kickerHue": "#FFB347", "accentPalette": ["#C0392B"], "worldAsh": "#9a8f80" },
+  "characters": {
+    "Lead": {
+      "role": "age, role — one line",
+      "appearance": { "skin": "#c9a98c", "coat": "#6b6258" },
+      "proportions": { "heightHeads": 7.5, "neckElong": 1.15, "shoulderHeads": 2.2, "handSize": 1.05 },
+      "reactionDelayMs": 200,
+      "facialProfile": { "strategy": "show", "gain": 1.0, "browBaseline": 0.2 },
+      "bodyProfile": { "baselinePostureOpen": 0.6, "breathRateBaseline": 12 },
+      "arc": "start -> peak -> end"
+    }
+  },
+  "emotionCurve": [
+    { "beatId": "s1", "emotion": "anticipation", "intensity": 0.5, "atSec": 0 }
+  ],
+  "scenes": [
+    { "id": "s1_example", "location": "place, time", "axisSide": 1, "intention": "why this scene exists", "emotionBeat": "arrival", "shots": ["s1_1"] }
+  ],
+  "shots": {
+    "s1_1": {
+      "id": "s1_1", "sceneId": "s1_example", "size": "WS", "subject": "Lead",
+      "charactersInFrame": ["Lead"], "lensIntent": "environment", "axisSide": 1,
+      "durationSec": 4.0, "move": { "type": "static" },
+      "restraintReason": "establishing stillness: geography first (Rule 10)",
+      "lightIntent": "normal", "assets": [], "filament": false,
+      "audio": { "layers": { "ambience": -32, "foley": -20, "music": -28 }, "diegetic": ["waves"], "silenceBeats": [], "scoreCues": [] }
+    }
+  },
+  "blocking": {
+    "s1_1": { "Lead": { "position": [0.5, 0.42], "facing": 1, "eyeline": "screenRight", "gesture": "none" } }
+  },
+  "faceTracks": {
+    "s1_1": { "Lead": [ { "t": 0, "AU": { "1": 0.1 } }, { "t": 4.0, "AU": { "1": 0.2 } } ] }
+  },
+  "bodyTracks": {
+    "s1_1": { "Lead": [ { "t": 0, "postureOpen": 0.7, "breathRate": 12 }, { "t": 4.0, "postureOpen": 0.65 } ] }
+  },
+  "assets": [
+    { "id": "exampleProp", "description": "what it is", "anchor": "parent transform / hand / set piece", "must_appear_in": ["s1_1"] }
+  ],
+  "reactions": [
+    { "for": "Lead", "after": "the stimulus moment", "delayMs": 200 }
+  ],
+  "transitions": []
+}

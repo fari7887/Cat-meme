@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vellum Player — Cinematic Code-to-Video System</title>
+<style>
+  body { margin:0; background:#141210; color:#e8e2d8; font-family:Georgia,'Times New Roman',serif; }
+  .wrap { max-width:1020px; margin:0 auto; padding:18px 16px 30px; }
+  h1 { font-size:20px; font-weight:normal; letter-spacing:.14em; text-transform:uppercase; color:#d8c9a8; margin:4px 0 2px; }
+  .sub { font-size:13px; color:#9a8f80; margin-bottom:12px; font-style:italic; }
+  #titleLbl { font-size:17px; color:#f0e6d2; margin:10px 0 8px; }
+  canvas { width:100%; height:auto; display:block; background:#26221d; border:1px solid #3a352c; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  button, select { background:#2c2822; color:#e8e2d8; border:1px solid #574e3e; padding:8px 14px; font-size:14px; cursor:pointer; font-family:inherit; }
+  button:hover, select:hover { background:#3a352c; }
+  #scrub { flex:1 1 220px; accent-color:#ffb347; }
+  #timeLbl, #shotLbl { font-size:13px; color:#b7ab94; min-width:96px; }
+  #shotLbl { min-width:180px; }
+  #qaBadge { margin-top:12px; font-size:12.5px; padding:9px 12px; background:#1c1915; border:1px solid #3a352c; line-height:1.5; }
+  .note { margin-top:10px; font-size:12.5px; color:#8d8271; line-height:1.55; }
+  code { color:#d8c9a8; }
+</style></head>
+<body><div class="wrap">
+  <h1>Vellum Player</h1>
+  <div class="sub">Substrate Realism for code-driven cinema — deterministic Canvas rendering of compiled blueprints (docs B, G).</div>
+  <div id="titleLbl"></div>
+  <canvas id="stage" width="960" height="540"></canvas>
+  <div class="bar">
+    <button id="playBtn" type="button">▶ Play</button>
+    <button id="soundBtn" type="button">🔇 Sound off</button>
+    <input id="scrub" type="range" min="0" max="46.5" step="0.05" value="0">
+    <span id="timeLbl">0:00 / 0:00</span>
+    <span id="shotLbl"></span>
+    <select id="filmSel">
+      <option value="lighthouseKeeper">The Lighthouse Keeper's Letter (46.5s)</option>
+      <option value="postcardAtDusk">The Postcard at Dusk (17.5s)</option>
+    </select>
+  </div>
+  <div id="qaBadge">Running QA…</div>
+  <p class="note">Every frame is data: camera, face (FACS AU vectors), body, light and sound cues are sampled from the
+  blueprint by <code>engine/render2d.js</code> — no video files. Re-run the headless checks with
+  <code>node code/qa_harness.js</code> and prove failure detection with <code>node code/failure_injection_test.js</code>.
+  Sound is a procedural Web Audio waves/wind bed following each shot's ambience layer (research/09) — enable it after pressing Play.</p>
+</div>
+<script>
+/* ===== engine/constants.js ===== */
+/* VELLUM ENGINE — constants.js
+ * Global Vellum design constants (doc B) + shared math utilities.
+ * UMD-style: attaches to window.VELLUM in browser, global.VELLUM in Node.
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+
+  // ---------- VELLUM CONSTANTS (doc B, Rule 1-12) ----------
+  V.CONST = {
+    proportion: { heightHeads: 7.5, neckElong: 1.15, shoulderHeads: 2.2, handSize: 1.05 },
+    quietEye:   { irisRatio: 0.82, blinkMs: [140, 180], microBlinkFrame: 1 },
+    sss:        { color: '#d98a5a', edgeOnly: true, intensity: [0.15, 0.35] }, // warm amber, thin-edge only
+    ambientTemp:'cool',
+    kicker:     { angleDeg: 150, intensity: [0.4, 0.7] },
+    key:        { angleDeg: [40, 50], heightDeg: [35, 50] },
+    dof:        { baseline: 'deep', shallowStops: [1, 2] },
+    heldBreathMs: [200, 500],
+    secondaryLagFrames: [1, 2],
+    lens:       { wide: 28, normal: 40, intimate: 85 },
+    rule30: 30,        // degrees minimum between consecutive same-subject shots
+    ashWorld: '#9a8f80'
+  };
+
+  // ---------- UTILITIES ----------
+  V.util = {
+    clamp: (x, a, b) => Math.max(a, Math.min(b, x)),
+    lerp: (a, b, t) => a + (b - a) * t,
+    inv: t => 1 - t,
+    easeInOut: t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2,
+    easeOut: t => 1 - Math.pow(1 - t, 3),
+    easeIn: t => t * t * t,
+    deg2rad: d => d * Math.PI / 180,
+    // cubic Bezier point (arcs, not straight lines) — doc E.7
+    bezier: (p0, p1, p2, p3, t) => {
+      const u = 1 - t, uu = u * u, tt = t * t;
+      return uu * u * p0 + 3 * uu * t * p1 + 3 * u * tt * p2 + tt * t * p3;
+    },
+    hexToRgb(h) {
+      h = h.replace('#', '');
+      if (h.length === 3) h = h.split('').map(c => c + c).join('');
+      const n = parseInt(h, 16);
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    },
+    rgbToCss(c, a = 1) { return `rgba(${c.r | 0},${c.g | 0},${c.b | 0},${a})`; },
+    mix(a, b, t) {
+      const A = typeof a === 'string' ? V.util.hexToRgb(a) : a;
+      const B = typeof b === 'string' ? V.util.hexToRgb(b) : b;
+      return { r: V.util.lerp(A.r, B.r, t), g: V.util.lerp(A.g, B.g, t), b: V.util.lerp(A.b, B.b, t) };
+    },
+    // angle between two camera placements in degrees
+    angleDelta(a, b) {
+      // a,b are {angleType, degrees, height,...}; compare roll-like 'roll' + position angle
+      const ra = (a.roll || 0), rb = (b.roll || 0);
+      return Math.abs(((ra - rb + 540) % 360) - 180);
+    }
+  };
+
+  // Tier index for shot size (used in 30-degree rule)
+  V.SHOT_TIER = { EWS: 0, WS: 1, MWS: 2, MS: 3, MCU: 4, CU: 5, ECU: 6, OTS: 4, POV: 5, TWOSHOT: 2, PROFILE: 3 };
+})();
+
+/* ===== engine/facs.js ===== */
+/* VELLUM ENGINE — facs.js
+ * FACS Action-Unit model (doc A.1, D.1). Faces are AU vectors, never adjectives.
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+
+  // The 17 AUs we drive (doc D.1). Each 0..1 unless noted.
+  V.AU_KEYS = ['1','2','4','5','6','7','9','10','12','15','17','20','23','24','25','26','45'];
+
+  // Expression library: emotion -> base AU vector (doc D.1). ARTISTIC, FACS-derived.
+  V.EXPRESSIONS = {
+    neutral:        { 1:0, 2:0, 4:0, 5:0.1, 6:0, 7:0, 9:0, 10:0, 12:0, 15:0, 17:0, 20:0, 23:0, 24:0, 25:0, 26:0, 45:0 },
+    joyDuchenne:    { 1:0, 2:0, 4:0, 5:0.2, 6:0.8, 7:0, 9:0, 10:0, 12:0.8, 15:0, 17:0, 20:0, 23:0, 24:0, 25:0.2, 26:0.1, 45:0 },
+    socialSmile:     { 1:0, 2:0, 4:0, 5:0.1, 6:0.2, 7:0, 9:0, 10:0, 12:0.7, 15:0, 17:0, 20:0, 23:0, 24:0, 25:0.05, 26:0, 45:0 },
+    sadness:         { 1:0.3, 2:0.1, 4:0.4, 5:0.1, 6:0, 7:0, 9:0, 10:0, 12:0, 15:0.5, 17:0.2, 20:0, 23:0, 24:0, 25:0.1, 26:0, 45:0 },
+    grief:           { 1:0.5, 2:0.2, 4:0.5, 5:0.2, 6:0, 7:0, 9:0, 10:0, 12:0, 15:0.7, 17:0.4, 20:0, 23:0, 24:0.1, 25:0.15, 26:0.1, 45:0 },
+    anger:           { 1:0, 2:0, 4:0.7, 5:0.1, 6:0, 7:0.4, 9:0, 10:0.3, 12:0, 15:0, 17:0, 20:0.2, 23:0.3, 24:0.2, 25:0, 26:0, 45:0 },
+    fear:            { 1:0.6, 2:0.4, 4:0.2, 5:0.7, 6:0, 7:0, 9:0, 10:0, 12:0, 15:0, 17:0, 20:0.4, 23:0, 24:0, 25:0.3, 26:0.2, 45:0 },
+    surprise:        { 1:0.8, 2:0.6, 4:0, 5:0.8, 6:0, 7:0, 9:0, 10:0, 12:0, 15:0, 17:0, 20:0, 23:0, 24:0, 25:0.4, 26:0.4, 45:0 },
+    disgust:         { 1:0.1, 2:0, 4:0.2, 5:0.1, 6:0, 7:0.2, 9:0.5, 10:0.4, 12:0, 15:0.3, 17:0.3, 20:0, 23:0, 24:0, 25:0.1, 26:0, 45:0 },
+    concentration:   { 1:0, 2:0, 4:0.4, 5:0.1, 6:0, 7:0.3, 9:0, 10:0, 12:0, 15:0, 17:0, 20:0, 23:0, 24:0, 25:0.1, 26:0, 45:0 },
+    concealMask:     { 1:0, 2:0, 4:0, 5:0.1, 6:0, 7:0, 9:0, 10:0, 12:0, 15:0, 17:0, 20:0, 23:0, 24:0.4, 25:0, 26:0, 45:0 }
+  };
+
+  // Build an AU vector with baseline defaults.
+  V.emptyAU = () => V.AU_KEYS.reduce((o, k) => (o[k] = 0, o), {});
+
+  // Interpolate two AU vectors.
+  V.lerpAU = (a, b, t) => {
+    const out = V.emptyAU();
+    for (const k of V.AU_KEYS) out[k] = V.util.lerp(a[k] || 0, b[k] || 0, t);
+    return out;
+  };
+
+  // Sample a face track (array of {t, AU, pupil?, blink?, tear?, side?}) at local time t (sec).
+  V.sampleFace = (track, t, durSec) => {
+    if (!track || !track.length) return { AU: V.emptyAU(), pupil: 1, blink: 0, tear: 0 };
+    const tt = V.util.clamp(t, 0, durSec);
+    let i = 0;
+    while (i < track.length - 1 && track[i + 1].t <= tt) i++;
+    const a = track[i], b = track[Math.min(i + 1, track.length - 1)];
+    const seg = (b.t - a.t) > 1e-6 ? (tt - a.t) / (b.t - a.t) : 0;
+    const e = V.util.easeInOut(V.util.clamp(seg, 0, 1));
+    const AU = V.lerpAU(a.AU, b.AU, e);
+    // pupil: autonomic accent (doc D.3) — only rises on grief/fear/interest beats
+    const pupil = V.util.lerp(a.pupil || 1, b.pupil || 1, e);
+    const blink = (a.blink != null ? a.blink : 0) || (b.blink != null ? b.blink : 0);
+    const tear = V.util.lerp(a.tear || 0, b.tear || 0, e);
+    return { AU, pupil, blink, tear };
+  };
+})();
+
+/* ===== engine/body.js ===== */
+/* VELLUM ENGINE — body.js
+ * Body-language parameter model + cluster validation (doc A.5, D.3).
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+
+  V.emptyBody = () => ({
+    postureOpen: 0.8, shoulderTension: 0.1, shoulderRaise: 0,
+    lean: 0, headTilt: 0, gaze: 'target', gazeAversion: 0,
+    selfTouch: 0, blinkRate: 0.25, pupil: 1, breathRate: 12, breathAmp: 0.5,
+    breathMode: 'normal' // 'normal' | 'hold' | 'tremor' | 'shudder'
+  });
+
+  V.lerpBody = (a, b, t) => {
+    const out = V.emptyBody();
+    for (const k in out) {
+      if (typeof out[k] === 'number') out[k] = V.util.lerp(a[k] ?? out[k], b[k] ?? out[k], t);
+    }
+    out.gaze = (t < 0.5 ? a.gaze : b.gaze) || 'target';
+    out.breathMode = (t < 0.5 ? a.breathMode : b.breathMode) || 'normal';
+    return out;
+  };
+
+  V.sampleBody = (track, t, durSec) => {
+    if (!track || !track.length) return V.emptyBody();
+    const tt = V.util.clamp(t, 0, durSec);
+    let i = 0;
+    while (i < track.length - 1 && track[i + 1].t <= tt) i++;
+    const a = track[i], b = track[Math.min(i + 1, track.length - 1)];
+    const seg = (b.t - a.t) > 1e-6 ? (tt - a.t) / (b.t - a.t) : 0;
+    const e = V.util.easeInOut(V.util.clamp(seg, 0, 1));
+    return V.lerpBody(a, b, e);
+  };
+
+  // Cluster check: a body state should be a coherent cluster, not a single stray cue.
+  // Returns a warning string if it looks like an isolated/implausible cue.
+  V.bodyClusterCheck = (b) => {
+    const cues = [];
+    if (b.shoulderTension > 0.6) cues.push('shoulderTension');
+    if (b.shoulderRaise > 0.4) cues.push('shoulderRaise');
+    if (b.postureOpen < 0.4) cues.push('contraction');
+    if (b.gazeAversion > 0.5) cues.push('gazeAversion');
+    if (b.selfTouch > 0.5) cues.push('selfTouch');
+    if (b.breathMode === 'tremor' || b.breathMode === 'shudder') cues.push(b.breathMode);
+    // a single high cue among otherwise-neutral reads as noise -> flag for director review
+    const active = cues.filter(c => c !== 'tremor' && c !== 'shudder');
+    if (active.length === 1 && (b.postureOpen > 0.7 && b.shoulderTension < 0.2 && b.gazeAversion < 0.2))
+      return `isolated cue '${active[0]}' without supporting cluster — verify intent`;
+    return null;
+  };
+})();
+
+/* ===== engine/camera.js ===== */
+/* VELLUM ENGINE — camera.js
+ * Shot sizes, angles, lens, movement, and continuity (doc C, esp. C.6).
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+
+  const HEAD_H = 0.24; // meters, head height for distance math
+
+  // Shot size -> fraction of frame height the head occupies.
+  V.SHOT_HEAD_FRAC = {
+    EWS: 0.08, WS: 0.22, MWS: 0.34, MS: 0.5, MCU: 0.7, CU: 0.95, ECU: 1.6, OTS: 0.7, POV: 0.95, TWOSHOT: 0.34, PROFILE: 0.5
+  };
+
+  // camera distance (meters) from shot size + focal length (doc C.1).
+  V.distanceFor = (size, focal, sensorH = 0.024) => {
+    const frac = V.SHOT_HEAD_FRAC[size] || 0.5;
+    const fov = 2 * Math.atan(sensorH / (2 * focal));
+    return (1 / frac) * HEAD_H / (2 * Math.tan(fov / 2));
+  };
+
+  // Angle from power relation (doc C.2).
+  V.angleFor = (relation) => {
+    if (relation === 'dominant') return { type: 'low', degrees: 18, roll: 0 };
+    if (relation === 'submissive') return { type: 'high', degrees: 20, roll: 0 };
+    if (relation === 'unease') return { type: 'dutch', degrees: 0, roll: 8 };
+    return { type: 'eye', degrees: 0, roll: 0 };
+  };
+
+  // Lens from intent (doc C.4, Vellum policy). Accepts synonym intents used
+  // across director.js / blueprints ('intimate' == 'intimacy', etc.).
+  V.lensFor = (intent) => {
+    if (['isolation', 'environment', 'wide'].indexOf(intent) > -1) return V.CONST.lens.wide;
+    if (['intimacy', 'intimate', 'private', 'close'].indexOf(intent) > -1) return V.CONST.lens.intimate;
+    return V.CONST.lens.normal;
+  };
+
+  // Apply a camera move over eased progress e (doc C.3).
+  V.applyMove = (cam, move, e) => {
+    const c = Object.assign({}, cam);
+    if (!move || move.type === 'static') return c;
+    const amt = move.amount || 0;
+    if (move.type === 'pushIn') c.distance = V.util.lerp(cam.distance, cam.distance * (1 - amt), e);
+    else if (move.type === 'pullOut') c.distance = V.util.lerp(cam.distance, cam.distance * (1 + amt), e);
+    else if (move.type === 'rackFocus') c.focusPlane = V.util.lerp(move.from, move.to, e);
+    else if (move.type === 'pan' || move.type === 'tilt') c[move.type] = V.util.lerp(move.from || 0, move.to || 0, e);
+    return c;
+  };
+
+  // ---- CONTINUITY CHECKS (doc C.6, J.1) ----
+  V.cameraChecks = {
+    axisStable(shots, scenes) {
+      const errors = [];
+      for (const sc of scenes) {
+        const side = sc.axisSide;
+        for (const id of sc.shots) {
+          const sh = shots[id];
+          if (sh.axisSide !== side && !sh.crossAxis)
+            errors.push(`${id}: crossed 180° axis without declared crossAxis`);
+        }
+      }
+      return errors;
+    },
+    rule30(shots, scenes) {
+      const errors = [];
+      for (const sc of scenes) {
+        const arr = sc.shots.map(id => shots[id]);
+        for (let i = 1; i < arr.length; i++) {
+          const prev = arr[i - 1], cur = arr[i];
+          if (prev.subject && cur.subject && prev.subject === cur.subject) {
+            const d = Math.max(
+              Math.abs((cur.camera?.roll || 0) - (prev.camera?.roll || 0)),
+              Math.abs((cur.camera?.azimuth || 0) - (prev.camera?.azimuth || 0))
+            );
+            const tierJump = Math.abs((V.SHOT_TIER[cur.size] || 3) - (V.SHOT_TIER[prev.size] || 3));
+            if (d < V.CONST.rule30 && tierJump < 1)
+              errors.push(`${cur.id}: jump cut (<30° angle change & no shot-size change)`);
+          }
+        }
+      }
+      return errors;
+    },
+    lensMatchSR(shots, scenes) {
+      const errors = [];
+      // group consecutive same-subject shots; lens must match unless powerShift
+      for (const sc of scenes) {
+        const arr = sc.shots.map(id => shots[id]);
+        for (let i = 1; i < arr.length; i++) {
+          const a = arr[i - 1], b = arr[i];
+          if (a.subject === b.subject && (a.camera?.lens) !== (b.camera?.lens) && !b.powerShift)
+            errors.push(`${b.id}: lens changed within shot-reverse pair without powerShift`);
+        }
+      }
+      return errors;
+    },
+    eyelineMatch(blocking, shots, scenes) {
+      const errors = [];
+      for (const sc of scenes) {
+        const arr = sc.shots.map(id => shots[id]);
+        for (let i = 1; i < arr.length; i++) {
+          const a = arr[i - 1], b = arr[i];
+          if (a.subject !== b.subject) {
+            const ea = blocking[a.id]?.[a.subject]?.eyeline;
+            const eb = blocking[b.id]?.[b.subject]?.eyeline;
+            // if A looks at B (offscreen) and B looks at A, they must be opposite screen sides
+            if (ea && eb && ea === eb && !sc.crossAxis)
+              errors.push(`${a.id}->${b.id}: both characters' eyelines point same way (no match)`);
+          }
+        }
+      }
+      return errors;
+    },
+    moveHasReason(shots) {
+      const errors = [];
+      for (const id in shots) {
+        const m = shots[id].move;
+        if (m && m.type && m.type !== 'static' && !m.reason)
+          errors.push(`${id}: camera move '${m.type}' has no reason`);
+        if ((!m || m.type === 'static') && !shots[id].restraintReason && !m?.reason)
+          errors.push(`${id}: static shot has no documented intent (add restraintReason)`);
+      }
+      return errors;
+    }
+  };
+})();
+
+/* ===== engine/lighting.js ===== */
+/* VELLUM ENGINE — lighting.js
+ * 3-point rig + Vellum kicker (Rule 6) + Ash&Accent grade (Rule 7).
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+
+  V.LIGHT = {
+    // Build a default Vellum light rig for a shot from a beat's emotional flag.
+    build(shot, vellum) {
+      const intent = shot.lightIntent || 'normal';
+      const fillRatio = intent === 'dramatic' ? 8 : intent === 'soft' ? 2 : 4;
+      const keyTemp = intent === 'cold' ? 6500 : 5200;
+      return {
+        key: {
+          angle: 45, height: 40, intensity: 1.0, temp: keyTemp,
+          color: V.util.mix('#fff4e0', '#cfe2ff', intent === 'cold' ? 1 : 0)
+        },
+        fill: { ratio: fillRatio, temp: 6500, color: '#cfe2ff' }, // cool ambient fill (Rule 3)
+        kicker: { hue: vellum.kickerHue, angle: V.CONST.kicker.angleDeg, intensity: 0.5 }
+      };
+    },
+    // 2D helper: returns shading factors for a lit surface given normal-ish dot.
+    shade(key, fillRatio, ndl) {
+      // ndl in -1..1 (normal dot light dir). Return brightness multiplier.
+      const keyB = Math.max(0, ndl) * key.intensity;
+      const fillB = (1 / fillRatio) * 0.6; // soft fill
+      return V.util.clamp(0.25 + keyB * 0.75 + fillB * 0.4, 0, 1.2);
+    }
+  };
+
+  // Color grade: Ash & Accent (Rule 7). Produces a background tint + accent.
+  V.grade = {
+    background(worldAsh, accent, beat) {
+      // desaturated warm-neutral base; accent introduced per beat
+      const base = V.util.hexToRgb(worldAsh);
+      const desat = V.util.mix(base, { r: 150, g: 148, b: 142 }, 0.35);
+      return desat;
+    },
+    protectSkin(skinRgb) {
+      // keep skin on its own vector (doc research/03): nudge toward warm-neutral line
+      return V.util.mix(skinRgb, { r: 201, g: 169, b: 140 }, 0.12);
+    },
+    sCurve(x) {
+      // filmic S-curve (doc research/03)
+      return V.util.clamp(0.5 + (x - 0.5) * 1.15, 0, 1);
+    }
+  };
+})();
+
+/* ===== engine/character.js ===== */
+/* VELLUM ENGINE — character.js
+ * Procedural 2D rig implementing Vellum proportions (Rule 1) + Quiet Eye (Rule 2).
+ * Pure geometry; the renderer draws it. No external assets.
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+
+  // Build a parametric skeleton/figure spec from a character profile + body state.
+  V.buildFigure = (char, body, t) => {
+    const p = char.proportions || V.CONST.proportion;
+    const headH = 0.24; // meters
+    const totalH = p.heightHeads * headH;
+    const shoulderW = p.shoulderHeads * headH;
+    // posture: open => wider shoulders, upright; contracted => narrowed, hunched
+    const open = body.postureOpen ?? 0.8;
+    const shW = shoulderW * V.util.lerp(0.78, 1.08, open);
+    const spineFlex = V.util.lerp(8, -2, open); // degrees forward lean baseline
+    const lean = body.lean || 0;
+    const headTilt = body.headTilt || 0;
+    const shoulderRaise = body.shoulderRaise || 0;
+    return {
+      totalH, headH, shoulderW: shW,
+      spineFlex: spineFlex + lean * 6,
+      headTilt,
+      shoulderRaiseDeg: shoulderRaise * 12,
+      breath: body.breathRate || 12,
+      breathAmp: body.breathAmp ?? 0.5
+    };
+  };
+
+  // Draw a Vellum-compliant head given AU sample + figure, onto a canvas ctx.
+  // cx,cy = center of head; R = head radius (px). au = sampled AU vector.
+  V.drawHead = (ctx, cx, cy, R, au, fig, opts = {}) => {
+    const C = V.CONST;
+    const skin = opts.skin || '#c9a98c';
+    const skinRgb = V.util.hexToRgb(skin);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(V.util.deg2rad(fig.headTilt || 0));
+
+    // ---- skull / face base (matte) ----
+    const faceGrad = ctx.createRadialGradient(-R * 0.2, -R * 0.2, R * 0.2, 0, 0, R * 1.1);
+    faceGrad.addColorStop(0, V.util.rgbToCss(V.util.mix(skinRgb, { r: 255, g: 240, b: 225 }, 0.15)));
+    faceGrad.addColorStop(1, V.util.rgbToCss(V.util.mix(skinRgb, { r: 60, g: 40, b: 30 }, 0.18)));
+    ctx.fillStyle = faceGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, R * 0.82, R, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ---- VELLUM SUBSURFACE (Rule 3): warm amber only on thin edges ----
+    // ears
+    for (const s of [-1, 1]) {
+      const ex = s * R * 0.82, ey = R * 0.05;
+      const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, R * 0.22);
+      const sc = V.util.hexToRgb(C.sss.color);
+      const inten = V.util.lerp(C.sss.intensity[0], C.sss.intensity[1], 0.5);
+      g.addColorStop(0, V.util.rgbToCss(sc, inten));
+      g.addColorStop(1, V.util.rgbToCss(sc, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(ex, ey, R * 0.16, R * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // nose wing + lower lip warm scatter
+    const warm = V.util.hexToRgb(C.sss.color);
+    const lipG = ctx.createRadialGradient(0, R * 0.55, 0, 0, R * 0.55, R * 0.3);
+    lipG.addColorStop(0, V.util.rgbToCss(warm, 0.22));
+    lipG.addColorStop(1, V.util.rgbToCss(warm, 0));
+    ctx.fillStyle = lipG;
+    ctx.beginPath(); ctx.ellipse(0, R * 0.55, R * 0.22, R * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+
+    // ---- EYES (Quiet Eye, Rule 2) ----
+    const eyeY = -R * 0.08, eyeDX = R * 0.34, eyeR = R * 0.2;
+    const browY = -R * 0.42;
+    for (const s of [-1, 1]) {
+      const ex = s * eyeDX;
+      // sclera (not pure white)
+      ctx.fillStyle = '#e8e2da';
+      ctx.beginPath(); ctx.ellipse(ex, eyeY, eyeR, eyeR * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+      // iris ratio 0.82 of opening (Rule 2) + pupil dilation accent
+      const irisR = eyeR * C.quietEye.irisRatio * (au.pupil || 1);
+      ctx.fillStyle = '#4a3320';
+      ctx.beginPath(); ctx.arc(ex, eyeY, irisR, 0, Math.PI * 2); ctx.fill();
+      // limbal ring (soft)
+      ctx.strokeStyle = 'rgba(30,20,10,0.5)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(ex, eyeY, irisR, 0, Math.PI * 2); ctx.stroke();
+      // blink (AU45 = blink 0..1 closes lid)
+      const blink = au.blink || 0;
+      if (blink > 0) {
+        ctx.fillStyle = V.util.rgbToCss(skinRgb);
+        ctx.beginPath();
+        ctx.ellipse(ex, eyeY, eyeR * 1.02, eyeR * 0.62 * (1 - blink) + 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // upper lid raise (AU5) and lid tightener (AU7)
+      const lidLift = (au.AU['5'] || 0) * R * 0.08;
+      ctx.fillStyle = V.util.rgbToCss(V.util.mix(skinRgb, { r: 60, g: 40, b: 30 }, 0.2));
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY - eyeR * 0.62 - lidLift * 0.3, eyeR * 1.05, eyeR * 0.4, 0, 0, Math.PI);
+      ctx.fill();
+
+      // ---- BROWS driven by AU1/2 (raise) and AU4 (lower) ----
+      const bx = ex, by = browY;
+      const raise = ((au.AU['1'] || 0) * 0.5 + (au.AU['2'] || 0) * 0.5);
+      const lower = (au.AU['4'] || 0);
+      const innerY = by - raise * R * 0.18 + lower * R * 0.16; // inner brow
+      const outerY = by - raise * R * 0.10 + lower * R * 0.04;
+      ctx.strokeStyle = '#3a2a1c'; ctx.lineWidth = Math.max(2, R * 0.05);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx - s * R * 0.22, outerY);
+      ctx.quadraticCurveTo(bx, by - R * 0.02, bx + s * R * 0.22, innerY);
+      ctx.stroke();
+    }
+
+    // ---- MOUTH driven by AU12(up)/15(down)/17(chin)/24(press)/25(part)/26(jaw) ----
+    const mY = R * 0.5;
+    const up = au.AU['12'] || 0, down = au.AU['15'] || 0, chin = au.AU['17'] || 0;
+    const press = au.AU['24'] || 0, part = au.AU['25'] || 0, jaw = au.AU['26'] || 0;
+    const cornerY = mY + down * R * 0.12 - up * R * 0.12;
+    const cornerX = R * 0.26;
+    ctx.strokeStyle = '#7a3b30'; ctx.lineWidth = Math.max(2, R * 0.045);
+    ctx.beginPath();
+    // lips: slight upward/downward corners + press flattens
+    const open = part * R * 0.10 + jaw * R * 0.18;
+    ctx.moveTo(-cornerX, cornerY - up * R * 0.02);
+    ctx.quadraticCurveTo(0, mY + 0.04 * R - press * R * 0.05, cornerX, cornerY - up * R * 0.02);
+    ctx.stroke();
+    if (open > 1) {
+      ctx.fillStyle = '#3a1410';
+      ctx.beginPath(); ctx.ellipse(0, mY + R * 0.02, cornerX * 0.5, open, 0, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // ---- TEARS (grief) ----
+    if (au.tear && au.tear > 0.05) {
+      ctx.fillStyle = `rgba(200,225,235,${V.util.clamp(au.tear, 0, 1) * 0.8})`;
+      for (const s of [-1, 1]) {
+        ctx.beginPath(); ctx.ellipse(s * eyeDX - R * 0.02, eyeY + R * 0.2, R * 0.03, R * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // ---- VELLUM KICKER (Rule 6): thin rim on the back edge ----
+    const kh = V.util.hexToRgb(opts.kickerHue || '#FFB347');
+    ctx.strokeStyle = V.util.rgbToCss(kh, 0.55);
+    ctx.lineWidth = Math.max(1.5, R * 0.04);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, R * 0.86, R * 1.04, 0, Math.PI * 0.62, Math.PI * 1.18); // back-ish arc
+    ctx.stroke();
+
+    ctx.restore();
+  };
+
+  // Draw body (torso + shoulders) under the head — uses figure + body state.
+  V.drawBody = (ctx, cx, cy, R, fig, body, opts = {}) => {
+    ctx.save();
+    ctx.translate(cx, cy + R * 0.9);
+    const shW = (fig.shoulderW / (fig.headH || 0.24)) * (2 * R); // shoulderHeads * headHeightPx (Rule 1)
+    const raiseY = fig.shoulderRaiseDeg;
+    const tension = body.shoulderTension || 0;
+    // neck (elongated, Rule 1)
+    ctx.fillStyle = opts.skin || '#c9a98c';
+    ctx.fillRect(-R * 0.12, -R * 0.55, R * 0.24, R * 0.7);
+    // shoulders / torso (open => broader)
+    const grad = ctx.createLinearGradient(0, 0, 0, R * 3);
+    grad.addColorStop(0, opts.coat || '#6b6258');
+    grad.addColorStop(1, '#3a352f');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(-shW / 2, -raiseY);
+    ctx.quadraticCurveTo(0, -raiseY - R * 0.2, shW / 2, -raiseY);
+    ctx.lineTo(shW * 0.42, R * 3.2);
+    ctx.lineTo(-shW * 0.42, R * 3.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+})();
+
+/* ===== engine/filament.js ===== */
+/* VELLUM ENGINE — filament.js
+ * The Drifting Filament motif (Rule 12): a single slow particle at threshold beats.
+ * Deterministic (seeded) so QA can verify it appears where scripted.
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+
+  V.FILAMENT = {
+    // returns {x,y,alpha} for time t if a filament is active in this shot window
+    sample(shot, tLocal, durSec, seed = 1) {
+      if (!shot.filament) return null;
+      const rnd = (n) => { const x = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
+      const prog = tLocal / durSec;
+      const x = (0.15 + 0.7 * rnd(1) + 0.1 * Math.sin(prog * Math.PI * 2 + rnd(2) * 6)) * 100; // % width
+      const y = (0.9 - prog * 0.7 + 0.05 * Math.sin(prog * 3 + rnd(3) * 6)) * 100; // drifts downward
+      const alpha = 0.25 + 0.5 * Math.sin(prog * Math.PI); // fades in/out
+      return { x, y, alpha: V.util.clamp(alpha, 0, 1), r: 1.5 + rnd(4) };
+    }
+  };
+})();
+
+/* ===== engine/director.js ===== */
+/* VELLUM ENGINE — director.js
+ * Film-direction intelligence (doc H decision protocol, §10 of brief).
+ * Pure decision functions: beat intention IN -> justified shot/camera OUT.
+ * Every output carries a `reason` string — no unmotivated choices (Rule 10).
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+
+  V.director = {
+    /* Decide shot size + lens intent + move from a beat.
+     * beat: {intention, emotion, intensity(0..1), powerRelation, subjectCount}
+     * intention examples: 'arrival','realization','devastating-news','intimate-confession',
+     *                     'isolation-after-loss','confrontation','farewell','wonder'
+     */
+    decideShot(beat) {
+      const I = beat.intensity ?? 0.5;
+      const why = [];
+      let size = 'MS', lensIntent = 'normal', move = { type: 'static' };
+      const setMove = (type, extra, reason) => { move = Object.assign({ type, reason }, extra || {}); why.push(reason); };
+
+      switch (beat.intention) {
+        case 'arrival':
+          size = 'WS'; lensIntent = 'environment';
+          why.push('wide establishes geography + smallness against environment (C.1)');
+          break;
+        case 'realization':
+          size = I > 0.75 ? 'CU' : 'MCU'; lensIntent = 'intimate';
+          if (I > 0.6) setMove('pushIn', { amount: 0.06 }, 'slow push-in narrows world to the realization (earned move, Rule 10)');
+          else why.push('holds still so the thought, not the camera, moves');
+          break;
+        case 'devastating-news':
+          size = 'CU'; lensIntent = 'intimate';
+          why.push('reaction > dialogue: hold a still CU and let the face carry the beat (Rule 10/11)');
+          break;
+        case 'intimate-confession':
+          size = 'MCU'; lensIntent = 'intimate';
+          why.push('85mm compression + shallow intimacy without voyeurism');
+          break;
+        case 'isolation-after-loss':
+          size = 'WS'; lensIntent = 'environment';
+          setMove('pullOut', { amount: 0.10 }, 'pull-out leaves the character behind in frame (C.3)');
+          break;
+        case 'confrontation':
+          size = beat.powerRelation && beat.powerRelation !== 'equal' ? 'MCU' : 'MS';
+          lensIntent = 'normal';
+          why.push('matched lens for both sides unless powerShift is declared (C.6 lens rule)');
+          break;
+        case 'farewell':
+          size = 'MWS';
+          why.push('medium-wide keeps both figures + threshold in frame; stillness honors the beat');
+          break;
+        case 'wonder':
+          size = 'WS'; lensIntent = 'wide';
+          why.push('wide lens + deep focus: scale is the emotion');
+          break;
+        default:
+          why.push('default: medium shot, normal lens, still — escalate only with cause (Rule 10)');
+      }
+      if (beat.subjectCount > 1 && (size === 'CU' || size === 'ECU')) {
+        size = 'MCU'; why.push('two subjects present: stepped back to MCU to keep the relationship readable');
+      }
+      if (I > 0.85 && beat.intention !== 'arrival' && beat.intention !== 'wonder') {
+        why.push('peak intensity licenses one step closer (C.1 escalation)');
+        const ladder = ['WS', 'MWS', 'MS', 'MCU', 'CU', 'ECU'];
+        const i = ladder.indexOf(size);
+        if (i > -1 && i < ladder.length - 1) size = ladder[i + 1];
+      }
+      const angleRelation = beat.powerRelation === 'dominant' ? 'dominant'
+        : beat.powerRelation === 'submissive' ? 'submissive'
+        : beat.emotion === 'unease' || beat.emotion === 'fear' ? 'unease' : 'equal';
+      const moveOut = move.type === 'static'
+        ? { type: 'static', reason: move.reason || 'restraint: stillness is the decision (Rule 10)' }
+        : move;
+      return {
+        size, lensIntent, lens: V.lensFor(lensIntent),
+        angle: V.angleFor(angleRelation), angleRelation,
+        move: moveOut, reason: why.join(' ')
+      };
+    },
+
+    /* When is stillness more powerful than movement? (brief §10) */
+    decideStillness(beat) {
+      const still = ['devastating-news', 'realization', 'farewell', 'intimate-confession'].indexOf(beat.intention) > -1
+        || (beat.intensity != null && beat.intensity > 0.8 && beat.intention !== 'arrival');
+      return {
+        still,
+        reason: still
+          ? 'hold still: movement would comment on the emotion instead of letting it play (Rules 10–11)'
+          : 'camera may move: beat is geographic/kinetic, not a held reaction'
+      };
+    },
+
+    /* Silence vs score (research/09, Rule 11 companion). */
+    decideSound(beat) {
+      if (beat.intention === 'devastating-news' || beat.intention === 'realization') {
+        return { music: 'drop-to-silence', silenceBeats: ['full'], reason: 'silence after impact lets the reaction register; music would tell the audience what to feel' };
+      }
+      if (beat.intensity != null && beat.intensity > 0.8) {
+        return { music: 'thin-diegetic-only', silenceBeats: [], reason: 'strip score, keep room tone/foley close' };
+      }
+      return { music: 'present-soft', silenceBeats: [], reason: 'score supports, does not lead; dialogue/ambience own the mix' };
+    },
+
+    /* Reaction plan: staged AU/body track for a stimulus, per character profile (doc D.2/D.5). */
+    reactionPlan(char, stimulus, t0 = 0) {
+      const delay = (char.reactionDelayMs || 200) / 1000;
+      const gain = (char.facialProfile && char.facialProfile.gain) || 1;
+      const E = V.EXPRESSIONS;
+      const scaleAU = (au, g) => { const o = {}; for (const k in au) o[k] = V.util.clamp(au[k] * g, 0, 1); return o; };
+      const target = stimulus === 'devastating-news' ? E.grief
+        : stimulus === 'good-news' ? E.joyDuchenne
+        : stimulus === 'shock' ? E.fear : E.surprise;
+      const body = (over) => Object.assign(V.emptyBody(), over || {});
+      return {
+        delaySec: delay,
+        faceTrack: [
+          { t: t0, AU: scaleAU(E.neutral, gain) },
+          { t: t0 + delay, AU: scaleAU(E.neutral, gain), blink: 0 },              // Stage 0: still listening
+          { t: t0 + delay + 0.15, AU: scaleAU(E.surprise, gain * 0.55), pupil: 1.12 }, // Stage 1: catch
+          { t: t0 + delay + 0.55, AU: scaleAU(target, gain), pupil: 1.18, tear: stimulus === 'devastating-news' ? 0.25 : 0 } // Stage 2–3
+        ],
+        bodyTrack: [
+          body({ breathMode: 'normal' }),
+          body({ breathMode: 'hold', breathRate: 4, breathAmp: 0.08 }),            // held breath (Rule 9)
+          body({ breathMode: stimulus === 'devastating-news' ? 'tremor' : 'normal', shoulderTension: 0.55, postureOpen: 0.55, gazeAversion: 0.35 })
+        ]
+      };
+    },
+
+    /* Show vs conceal (doc D.4): concealers get a mask + leak, never a flat face. */
+    decideConcealment(char) {
+      if (char.facialProfile && char.facialProfile.strategy === 'conceal') {
+        return {
+          mode: 'conceal-with-leak',
+          maskAU: V.EXPRESSIONS.concealMask,
+          leak: { channel: 'body', detail: 'lip press (AU24) + shoulder tension carry what the upper face hides' },
+          reason: 'character hides feeling: face stays near-neutral/concealMask while body leaks it (D.4)'
+        };
+      }
+      return { mode: 'show', reason: 'character shows feeling directly through the AU cascade (D.4)' };
+    }
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = V;
+})();
+
+/* ===== engine/render2d.js ===== */
+/* VELLUM ENGINE — render2d.js
+ * Deterministic 2D renderer (docs G, J.3).
+ *  - sampleFrame(film, t): PURE state sampling (no canvas) — used by Node QA.
+ *  - renderFrame(ctx, film, t, W, H): draws that state.
+ *  - createPlayer(canvas, film): browser playback controller.
+ * Same blueprint + same t => identical frame. No Math.random anywhere.
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+
+  // Per-character on-screen placement defaults (fraction of frame width).
+  const SLOT_X = { Mara: 0.38, Tomas: 0.62, Wren: 0.40, Gran: 0.60 };
+
+  V.sampleFrame = (film, t) => {
+    const { seg, local, shot } = V.shotAt(film, t);
+    const dur = seg.end - seg.start;
+    const prog = dur > 0 ? V.util.clamp(local / dur, 0, 1) : 0;
+    const ease = V.util.easeInOut(prog);
+    const cam = V.applyMove(shot.camera || {}, shot.move, ease);
+    const light = shot.light || V.LIGHT.build(shot, film.vellum);
+    const kickerHue = (light.kicker && light.kicker.hue) || film.vellum.kickerHue;
+
+    const chars = [];
+    const faceMap = (film.faceTracks && film.faceTracks[shot.id]) || {};
+    const bodyMap = (film.bodyTracks && film.bodyTracks[shot.id]) || {};
+    const blockMap = (film.blocking && film.blocking[shot.id]) || {};
+    const inShot = shot.charactersInFrame || (shot.subject ? [shot.subject] : []);
+    for (const cid of inShot) {
+      const ch = film.characters[cid];
+      if (!ch) continue;
+      const face = V.sampleFace(faceMap[cid], local, dur);
+      const body = V.sampleBody(bodyMap[cid], local, dur);
+      const fig = V.buildFigure(ch, body, local);
+      const blk = blockMap[cid] || {};
+      const pos = blk.position || [SLOT_X[cid] ?? 0.5, 0.42];
+      chars.push({
+        id: cid, face, body, fig,
+        xFrac: pos[0], yFrac: pos[1],
+        eyeline: blk.eyeline || null,
+        gesture: blk.gesture || 'none',
+        skin: ch.appearance && ch.appearance.skin,
+        coat: ch.appearance && ch.appearance.coat
+      });
+    }
+    const fil = V.FILAMENT.sample(shot, local, dur, 7);
+    return {
+      t, shotId: shot.id, sceneId: seg.sceneId, local, dur, prog,
+      size: shot.size, camera: cam, light, kickerHue,
+      characters: chars,
+      filament: fil,
+      audio: shot.audio || (film.audio && film.audio[shot.id]) || null,
+      assets: shot.assets || []
+    };
+  };
+
+  V.renderFrame = (ctx, film, t, W = 960, H = 540) => {
+    const st = V.sampleFrame(film, t);
+    const U = V.util;
+    ctx.save();
+    ctx.clearRect(0, 0, W, H);
+
+    // ---- Ash world (Rule 7) ----
+    const bg = V.grade.background(film.vellum.worldAsh, null, null);
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, U.rgbToCss(U.mix(bg, { r: 210, g: 200, b: 180 }, 0.35)));
+    g.addColorStop(0.62, U.rgbToCss(bg));
+    g.addColorStop(1, U.rgbToCss(U.mix(bg, { r: 70, g: 62, b: 52 }, 0.45)));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // ---- kicker glow wash (Rule 6): faint backlight bloom on kicker side ----
+    const kh = U.hexToRgb(st.kickerHue);
+    const glow = ctx.createRadialGradient(W * 0.78, H * 0.30, 10, W * 0.78, H * 0.30, W * 0.55);
+    glow.addColorStop(0, U.rgbToCss(kh, 0.16));
+    glow.addColorStop(1, U.rgbToCss(kh, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // ---- environment silhouettes by scene location keyword ----
+    ctx.fillStyle = 'rgba(52,48,42,0.55)';
+    ctx.beginPath(); // ground / cliff mass
+    ctx.moveTo(0, H * 0.82);
+    ctx.quadraticCurveTo(W * 0.4, H * 0.70, W, H * 0.80);
+    ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+    // lighthouse tower (right third) — present in cliff/lamp scenes
+    const loc = (st.sceneId || '').toLowerCase();
+    if (loc.indexOf('cliff') > -1 || loc.indexOf('lamp') > -1 || loc.indexOf('terrace') > -1) {
+      ctx.fillStyle = 'rgba(38,34,30,0.8)';
+      const tx = W * 0.80;
+      ctx.fillRect(tx, H * 0.18, W * 0.045, H * 0.64);
+      ctx.fillRect(tx - W * 0.012, H * 0.12, W * 0.069, H * 0.07);
+      ctx.fillStyle = U.rgbToCss(U.hexToRgb(st.kickerHue), 0.85);
+      ctx.beginPath(); ctx.arc(tx + W * 0.022, H * 0.155, H * 0.018, 0, Math.PI * 2); ctx.fill();
+    }
+    // door threshold (transition motif, Rule 12) in doorway scenes
+    if (loc.indexOf('door') > -1 || loc.indexOf('lamp') > -1) {
+      ctx.fillStyle = 'rgba(30,26,22,0.35)';
+      ctx.fillRect(W * 0.06, H * 0.22, W * 0.10, H * 0.62);
+    }
+
+    // ---- characters (back-to-front by yFrac) ----
+    const frac = (V.SHOT_HEAD_FRAC[st.size] || 0.5);
+    const R = (H * frac) / 2; // head radius px from shot size
+    const sorted = st.characters.slice().sort((a, b) => a.yFrac - b.yFrac);
+    // camera push-in/pull-out narrows framing: scale subject about center
+    const distScale = st.camera.distance ? 1 : 1;
+    for (const c of sorted) {
+      const cx = c.xFrac * W;
+      const groundY = H * (0.30 + c.yFrac * 0.55);
+      const cy = groundY - R * 1.0;
+      V.drawBody(ctx, cx, cy, R, c.fig, c.body, { skin: c.skin, coat: c.coat });
+      V.drawHead(ctx, cx, cy, R, c.face, c.fig, { skin: c.skin, kickerHue: st.kickerHue });
+
+      // ---- anchored props (Rule: assetsAnchored) ----
+      if (c.gesture === 'holdsLetter' && (st.assets.indexOf('letter') > -1 || st.assets.indexOf('postcard') > -1)) {
+        ctx.save();
+        ctx.translate(cx + R * 0.55, cy + R * 1.15 + Math.sin(st.local * 2) * 1.5); // held-breath micro sway
+        ctx.rotate(-0.12);
+        ctx.fillStyle = '#efe6d4';
+        ctx.fillRect(-R * 0.34, -R * 0.22, R * 0.68, R * 0.44);
+        ctx.strokeStyle = 'rgba(90,70,50,0.6)';
+        ctx.strokeRect(-R * 0.34, -R * 0.22, R * 0.68, R * 0.44);
+        ctx.strokeStyle = 'rgba(120,90,60,0.7)';
+        ctx.beginPath();
+        ctx.moveTo(-R * 0.34, -R * 0.22); ctx.lineTo(0, R * 0.06); ctx.lineTo(R * 0.34, -R * 0.22);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (c.gesture === 'handOnShoulder' && c.id === 'Tomas') {
+        ctx.strokeStyle = U.rgbToCss(U.hexToRgb(c.skin || '#c9a98c'), 0.9);
+        ctx.lineWidth = Math.max(3, R * 0.16);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - R * 1.4, cy + R * 1.25);
+        ctx.quadraticCurveTo(cx - R * 0.7, cy + R * 1.05, cx - R * 0.95, cy + R * 0.95);
+        ctx.stroke();
+      }
+    }
+
+    // ---- Drifting Filament (Rule 12) ----
+    if (st.filament) {
+      const fx = (st.filament.x / 100) * W, fy = (st.filament.y / 100) * H;
+      const fg = ctx.createRadialGradient(fx, fy, 0, fx, fy, 14);
+      fg.addColorStop(0, U.rgbToCss(kh, st.filament.alpha));
+      fg.addColorStop(1, U.rgbToCss(kh, 0));
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(fx, fy, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = U.rgbToCss(kh, Math.min(1, st.filament.alpha + 0.2));
+      ctx.beginPath(); ctx.arc(fx, fy, Math.max(1.2, st.filament.r), 0, Math.PI * 2); ctx.fill();
+    }
+
+    // ---- subtle vignette (deep-focus baseline still grades edges) ----
+    const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, H * 0.95);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(10,8,6,0.28)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.restore();
+    return st;
+  };
+
+  V.createPlayer = (canvas, film) => {
+    const ctx = canvas.getContext('2d');
+    let current = film, playing = false, t0 = 0, offset = 0, raf = null, lastTs = 0;
+    const draw = (t) => V.renderFrame(ctx, current, t, canvas.width, canvas.height);
+    const loop = (ts) => {
+      if (!playing) return;
+      const dt = lastTs ? (ts - lastTs) / 1000 : 0;
+      lastTs = ts;
+      offset = Math.min(offset + dt, current.duration);
+      draw(offset);
+      if (offset >= current.duration) { playing = false; return; }
+      raf = requestAnimationFrame(loop);
+    };
+    draw(0);
+    return {
+      play() { if (playing) return; if (offset >= current.duration) offset = 0; playing = true; lastTs = 0; raf = requestAnimationFrame(loop); },
+      pause() { playing = false; if (raf) cancelAnimationFrame(raf); },
+      seek(sec) { offset = V.util.clamp(sec, 0, current.duration); draw(offset); },
+      setFilm(f) { current = f; offset = 0; draw(0); },
+      time() { return offset; },
+      playing() { return playing; },
+      duration() { return current.duration; }
+    };
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = V;
+})();
+
+/* ===== engine/qa.js ===== */
+/* VELLUM ENGINE — qa.js
+ * QA framework (doc J): static data checks + render-numeric checks.
+ * Returns {errors, warns, checks:[{id,status,detail}]}. ERROR gates ship.
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+  const finite = (n) => typeof n === 'number' && isFinite(n);
+
+  V.qa = {
+    /* ---------------- STATIC (blueprint, pre-compile or compiled) ---------------- */
+    static(blueprint) {
+      const errors = [], warns = [];
+      const checks = [];
+      const shots = blueprint.shots || {};
+      const scenes = blueprint.scenes || [];
+      const chars = blueprint.characters || {};
+      const record = (id, errs) => {
+        if (errs.length) { errors.push(...errs); checks.push({ id, status: 'ERROR', detail: errs.join('; ') }); }
+        else checks.push({ id, status: 'PASS', detail: '' });
+      };
+      const recordWarn = (id, ws) => {
+        if (ws.length) { warns.push(...ws); checks.push({ id, status: 'WARN', detail: ws.join('; ') }); }
+        else checks.push({ id, status: 'PASS', detail: '' });
+      };
+
+      // 1 schema — every shot/scene/character referenced exists and is complete
+      {
+        const e = [];
+        if (!blueprint.title) e.push('missing title');
+        if (!blueprint.vellum || !blueprint.vellum.kickerHue) e.push('missing vellum.kickerHue');
+        for (const sc of scenes) {
+          if (!Array.isArray(sc.shots) || !sc.shots.length) e.push(`${sc.id}: scene has no shots`);
+          for (const id of sc.shots) if (!shots[id]) e.push(`${id}: referenced by ${sc.id} but not defined`);
+        }
+        for (const id in shots) {
+          const s = shots[id];
+          if (!s.size) e.push(`${id}: missing size`);
+          if (!finite(s.durationSec) || s.durationSec <= 0) e.push(`${id}: invalid durationSec`);
+          if (s.durationSec < 1.2) warns.push(`${id}: very short shot (${s.durationSec}s) — verify intent (E.2)`);
+          if (!s.subject) e.push(`${id}: missing subject`);
+          else if (!chars[s.subject]) e.push(`${id}: unknown subject '${s.subject}'`);
+          for (const cid of s.charactersInFrame || []) if (!chars[cid]) e.push(`${id}: unknown characterInFrame '${cid}'`);
+        }
+        record('schema', e);
+      }
+
+      // 2 proportions match Vellum (Rule 1) — deviations must be documented
+      {
+        const e = [], w = [];
+        for (const cid in chars) {
+          const p = chars[cid].proportions;
+          if (!p) continue;
+          if (Math.abs(p.heightHeads - V.CONST.proportion.heightHeads) > 0.3 && !chars[cid].proportionDeviation)
+            e.push(`${cid}: heightHeads ${p.heightHeads} deviates from Vellum 7.5 without proportionDeviation note`);
+          if (p.heightHeads < 5.5 || p.heightHeads > 9) e.push(`${cid}: implausible heightHeads ${p.heightHeads} (anatomyValid)`);
+        }
+        record('proportionsMatchVellum', e); recordWarn('anatomyValid(warns)', w);
+      }
+
+      // 3 continuity — axis / 30deg / lens / eyeline / move-reason (doc C.6)
+      // (camera checks need compiled camera fields; call after compile)
+      if (blueprint.timeline && blueprint.timeline.length && shots[blueprint.timeline[0].shotId]) {
+        record('axisStable', V.cameraChecks.axisStable(shots, scenes));
+        record('rule30', V.cameraChecks.rule30(shots, scenes));
+        record('lensMatchSR', V.cameraChecks.lensMatchSR(shots, scenes));
+        record('eyelineMatch', V.cameraChecks.eyelineMatch(blueprint.blocking || {}, shots, scenes));
+        record('moveHasReason', V.cameraChecks.moveHasReason(shots));
+      } else {
+        checks.push({ id: 'continuity(compiled-only)', status: 'SKIP', detail: 'run compile() first' });
+      }
+
+      // 4 perspective — camera distance consistent with size+focal (J#8, #9)
+      {
+        const e = [];
+        for (const id in shots) {
+          const s = shots[id]; if (!s.camera) continue;
+          const expect = V.distanceFor(s.size, s.camera.lens);
+          if (!finite(s.camera.distance) || s.camera.distance < 0.35) e.push(`${id}: camera distance invalid/clipping risk`);
+          else if (Math.abs(s.camera.distance - expect) / expect > 0.35) e.push(`${id}: distance ${s.camera.distance.toFixed(2)}m vs expected ${expect.toFixed(2)}m for ${s.size}@${s.camera.lens}mm`);
+        }
+        record('perspectiveValid+cameraNotClipping', e);
+      }
+
+      // 5 AU vectors valid + progression (no instant emotion switch, J#5)
+      {
+        const e = [], w = [];
+        const ft = blueprint.faceTracks || {};
+        for (const sid in ft) for (const cid in ft[sid]) {
+          const track = ft[sid][cid];
+          let prev = null;
+          for (const kf of track) {
+            for (const k in kf.AU || {}) {
+              if (V.AU_KEYS.indexOf(k) === -1) e.push(`${sid}/${cid}: unknown AU '${k}'`);
+              else if (!finite(kf.AU[k]) || kf.AU[k] < 0 || kf.AU[k] > 1) e.push(`${sid}/${cid}: AU${k} out of [0,1]`);
+            }
+            if (prev) {
+              const dt = kf.t - prev.t;
+              let maxJump = 0;
+              for (const k of V.AU_KEYS) maxJump = Math.max(maxJump, Math.abs((kf.AU[k] || 0) - (prev.AU[k] || 0)));
+              if (dt < 0.12 && maxJump > 0.5) e.push(`${sid}/${cid}: instant emotion switch at t=${kf.t} (no anticipation/reaction)`);
+              else if (dt < 0.3 && maxJump > 0.75) w.push(`${sid}/${cid}: abrupt AU jump ${maxJump.toFixed(2)} at t=${kf.t}`);
+            }
+            prev = kf;
+          }
+        }
+        record('auVectorValid+auProgressionValid', e); recordWarn('auProgression(warns)', w);
+      }
+
+      // 6 body clusters + ranges; mechanical warn if body track missing on subject
+      {
+        const e = [], w = [];
+        const bt = blueprint.bodyTracks || {};
+        for (const sid in bt) for (const cid in bt[sid]) {
+          for (const kf of bt[sid][cid]) {
+            for (const f of ['postureOpen', 'shoulderTension', 'shoulderRaise', 'gazeAversion', 'selfTouch']) {
+              if (kf[f] != null && (!finite(kf[f]) || kf[f] < 0 || kf[f] > 1)) e.push(`${sid}/${cid}: ${f} out of [0,1]`);
+            }
+            const c = V.bodyClusterCheck(Object.assign(V.emptyBody(), kf));
+            if (c) w.push(`${sid}/${cid} t=${kf.t}: ${c}`);
+          }
+        }
+        for (const id in shots) {
+          const subj = shots[id].subject;
+          if (subj && !(bt[id] && bt[id][subj])) w.push(`${id}: no bodyTrack for subject ${subj} (mechanical risk)`);
+        }
+        record('bodyRangesValid', e); recordWarn('bodyCluster+motion(warns)', w);
+      }
+
+      // 7 reaction delays — nobody reacts faster than their baseline (E.4)
+      {
+        const e = [];
+        for (const r of blueprint.reactions || []) {
+          const base = (chars[r.for] && chars[r.for].reactionDelayMs) || 120;
+          if (!finite(r.delayMs) || r.delayMs < base) e.push(`${r.for}: reaction ${r.delayMs}ms < baseline ${base}ms after ${r.after || 'stimulus'}`);
+        }
+        record('timingValid(reactionDelays)', e);
+      }
+
+      // 8 assets present + anchored (J#3, #15)
+      {
+        const e = [];
+        for (const a of blueprint.assets || []) {
+          if (!a.anchor) e.push(`${a.id}: asset has no anchor/parent (floating risk)`);
+          for (const sid of a.must_appear_in || []) {
+            const sh = shots[sid];
+            if (!sh) e.push(`${a.id}: must_appear_in unknown shot ${sid}`);
+            else if ((sh.assets || []).indexOf(a.id) === -1) e.push(`${a.id}: missing in ${sid}`);
+          }
+        }
+        record('assetsPresent+assetsAnchored', e);
+      }
+
+      // 9 lighting continuity per scene (J#10): key angle + kicker hue constant
+      {
+        const e = [], w = [];
+        for (const sc of scenes) {
+          let keyAngle = null, hue = null, temp = null;
+          for (const id of sc.shots) {
+            const sh = shots[id];
+            const L = sh.light || V.LIGHT.build(sh, blueprint.vellum || {});
+            if (keyAngle === null) { keyAngle = L.key.angle; hue = L.kicker.hue; temp = L.key.temp; }
+            else {
+              if (L.key.angle !== keyAngle) e.push(`${id}: key angle changed mid-scene (lightContinuous)`);
+              if (L.kicker.hue !== hue) e.push(`${id}: kicker hue changed mid-scene`);
+              if (L.key.temp !== temp) w.push(`${id}: key temp changed mid-scene (${temp}K->${L.key.temp}K)`);
+            }
+          }
+        }
+        record('lightContinuous', e); recordWarn('lightTemp(warns)', w);
+      }
+
+      // 10 transitions valid
+      {
+        const e = [];
+        const allowed = ['cut', 'thresholdWipe', 'fade', 'matchCut', 'invisible'];
+        for (const tr of blueprint.transitions || []) {
+          if (allowed.indexOf(tr.type) === -1) e.push(`transition ${tr.from}->${tr.to}: unknown type '${tr.type}'`);
+          if (!tr.type) e.push(`transition ${tr.from}->${tr.to}: missing type`);
+        }
+        record('transitionValid', e);
+      }
+
+      // 11 audio present + synced (layers + cues inside shot duration, J#20)
+      {
+        const e = [], w = [];
+        for (const id in shots) {
+          const sh = shots[id];
+          const au = sh.audio || (blueprint.audio && blueprint.audio[id]);
+          if (!au) { w.push(`${id}: no audio spec (silence must be intentional — add silenceBeats)`); continue; }
+          if (au.silenceBeats && au.silenceBeats.indexOf('full') > -1 && au.layers && au.layers.music != null && au.layers.music > -60)
+            w.push(`${id}: 'full silence' declared but music layer present`);
+          for (const cue of au.scoreCues || []) {
+            if (finite(cue.atSec) && (cue.atSec < 0 || cue.atSec > sh.durationSec)) e.push(`${id}: score cue at ${cue.atSec}s outside shot (${sh.durationSec}s)`);
+          }
+        }
+        record('audioSynced', e); recordWarn('audioSpec(warns)', w);
+      }
+
+      // 12 filament discipline (Rule 12): rare, threshold beats only -> warn if overused
+      {
+        const w = [];
+        const n = Object.keys(shots).filter(id => shots[id].filament).length;
+        if (n > Math.max(2, Math.ceil(Object.keys(shots).length / 3))) w.push(`filament in ${n} shots — motif should be rare (Rule 12)`);
+        recordWarn('filamentDiscipline(warn)', w);
+      }
+
+      return { errors, warns, checks, gateCompile: errors.length === 0 };
+    },
+
+    /* ---------------- RENDER-NUMERIC (compiled film, pure sampling) ---------------- */
+    render(film, stepSec = 0.5) {
+      const errors = [], warns = [], checks = [];
+      const e1 = [], w1 = [];
+      let frames = 0;
+      for (let t = 0; t <= film.duration + 1e-6; t += stepSec) {
+        frames++;
+        const st = V.sampleFrame(film, Math.min(t, film.duration));
+        if (!finite(st.camera.distance) || st.camera.distance <= 0) e1.push(`t=${t.toFixed(2)}: bad camera distance`);
+        if (!st.kickerHue) e1.push(`t=${t.toFixed(2)}: kicker hue missing (Rule 6)`);
+        for (const c of st.characters) {
+          for (const k of V.AU_KEYS) if (!finite(c.face.AU[k])) e1.push(`t=${t.toFixed(2)} ${c.id}: AU${k} NaN`);
+          if (!finite(c.fig.totalH) || c.fig.totalH <= 0) e1.push(`t=${t.toFixed(2)} ${c.id}: bad figure height`);
+        }
+        if (st.filament && (!finite(st.filament.x) || !finite(st.filament.y))) e1.push(`t=${t.toFixed(2)}: filament NaN`);
+      }
+      // determinism: same t twice -> identical AU sample
+      const a = V.sampleFrame(film, Math.min(1.0, film.duration));
+      const b = V.sampleFrame(film, Math.min(1.0, film.duration));
+      const ja = JSON.stringify(a.characters.map(c => c.face.AU));
+      const jb = JSON.stringify(b.characters.map(c => c.face.AU));
+      if (ja !== jb) e1.push('render not deterministic at t=1.0');
+
+      if (e1.length) { errors.push(...e1); checks.push({ id: 'qaRenderNumeric', status: 'ERROR', detail: e1.slice(0, 8).join('; ') }); }
+      else checks.push({ id: 'qaRenderNumeric', status: 'PASS', detail: `${frames} frames sampled, deterministic` });
+      checks.push({ id: 'irisRatioConstant', status: V.CONST.quietEye.irisRatio === 0.82 ? 'PASS' : 'ERROR', detail: `irisRatio=${V.CONST.quietEye.irisRatio} (Rule 2)` });
+      if (V.CONST.quietEye.irisRatio !== 0.82) errors.push('iris ratio deviates from Vellum Rule 2');
+      return { errors, warns, checks, frames, gateRender: errors.length === 0 };
+    },
+
+    /* ---------------- FULL PIPELINE ---------------- */
+    run(blueprint) {
+      const compiled = V.compile(blueprint);
+      const s = V.qa.static(compiled);
+      const r = V.qa.render(compiled);
+      const errors = s.errors.concat(r.errors);
+      const warns = s.warns.concat(r.warns);
+      return {
+        film: compiled, errors, warns,
+        checks: s.checks.concat(r.checks),
+        gateCompile: s.gateCompile, gateRender: r.gateRender,
+        gateVisual: null, // human/director inspection (J.4) — never auto-passed
+        pass: errors.length === 0
+      };
+    }
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = V;
+})();
+
+/* ===== engine/compile.js ===== */
+/* VELLUM ENGINE — compile.js
+ * Story blueprint -> compiled film with a flat timeline (doc F.4).
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+
+  V.compile = (blueprint) => {
+    const film = JSON.parse(JSON.stringify(blueprint)); // clone (data-only)
+    // ensure camera per shot
+    for (const id in film.shots) {
+      const sh = film.shots[id];
+      const lens = sh.lens || V.lensFor(sh.lensIntent || 'normal');
+      const dist = V.distanceFor(sh.size, lens);
+      sh.camera = Object.assign({
+        lens,
+        distance: dist,
+        height: 1.6,
+        angle: 0,
+        roll: 0,
+        azimuth: 0,
+        focusPlane: dist
+      }, sh.camera || {});
+      // attach default restraint reason if static & none
+      if ((!sh.move || sh.move.type === 'static') && !sh.restraintReason && !(sh.move && sh.move.reason))
+        sh.restraintReason = 'default stillness (Rule 10)';
+    }
+    // build flat timeline (sequential shots, transitions between scenes)
+    const timeline = [];
+    let t = 0;
+    // order shots by scene order then shot order
+    const sceneOrder = film.scenes.map(s => s.id);
+    for (const sc of film.scenes) {
+      for (const sid of sc.shots) {
+        const sh = film.shots[sid];
+        timeline.push({ shotId: sid, sceneId: sc.id, start: t, end: t + sh.durationSec, size: sh.size });
+        t += sh.durationSec;
+      }
+      // transition gap (visual only) — small hold for threshold wipe
+      if (sc.id !== film.scenes[film.scenes.length - 1].id) t += 0.0;
+    }
+    film.timeline = timeline;
+    film.duration = t;
+    return film;
+  };
+
+  // Find which shot is active at global time t and local time within it.
+  V.shotAt = (film, t) => {
+    for (const seg of film.timeline) {
+      if (t >= seg.start && t < seg.end) {
+        return { seg, local: t - seg.start, shot: film.shots[seg.shotId] };
+      }
+    }
+    const last = film.timeline[film.timeline.length - 1];
+    return { seg: last, local: last.end - last.start, shot: film.shots[last.shotId] };
+  };
+})();
+
+/* ===== films/theLighthouseKeeper.js ===== */
+/* FILM BLUEPRINT — "The Lighthouse Keeper's Letter" (doc K)
+ * Original short film. Mara already knows her brother Eli's boat did not return;
+ * she brings the confirmation letter to Tomas, the keeper (her father), who
+ * receives the news on screen — the doc D.2 devastating-news worked example.
+ * Data only: compile() -> timeline -> render2d -> qa. No rendering calls here.
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+  const E = V.EXPRESSIONS;
+  const au = (name, over) => Object.assign({}, E[name], over || {});
+  const fk = (t, expr, extra) => Object.assign({ t, AU: expr }, extra || {});
+  const bk = (t, over) => Object.assign({ t }, over || {});
+
+  const blueprint = {
+    title: "The Lighthouse Keeper's Letter",
+    logline: "A keeper's daughter brings the letter she has already read: the sea kept her brother. Her father reads it standing still.",
+    themes: ['grief carried quietly', 'the pause before news becomes real', 'thresholds between keeping and letting go'],
+    vellum: { kickerHue: '#FFB347', accentPalette: ['#C0392B', '#2E6F95'], worldAsh: '#9a8f80' },
+
+    characters: {
+      Mara: {
+        role: 'keeper\u2019s daughter, 38 — already knows; conceals to deliver the news gently',
+        appearance: { skin: '#c9a98c', coat: '#5d6b5a' },
+        proportions: { heightHeads: 7.5, neckElong: 1.15, shoulderHeads: 2.2, handSize: 1.05 },
+        reactionDelayMs: 120,
+        facialProfile: { strategy: 'conceal', gain: 0.75, browBaseline: 0.12, leakChannel: 'body (lip press AU24, shoulder tension)' },
+        bodyProfile: { baselinePostureOpen: 0.62, breathRateBaseline: 13 },
+        arc: 'practised calm \u2192 leak \u2192 shared grief \u2192 steadiness for two'
+      },
+      Tomas: {
+        role: 'lighthouse keeper, 72 — receives the news on screen; shows everything late and fully',
+        appearance: { skin: '#b98f6e', coat: '#6b6258' },
+        proportions: { heightHeads: 7.3, neckElong: 1.15, shoulderHeads: 2.0, handSize: 1.05 },
+        proportionDeviation: 'narrower shoulders, slightly reduced height — documented age variant (character bible)',
+        reactionDelayMs: 280,
+        facialProfile: { strategy: 'show', gain: 1.05, browBaseline: 0.22, leakChannel: 'face first, body follows ~200ms later' },
+        bodyProfile: { baselinePostureOpen: 0.55, breathRateBaseline: 11 },
+        arc: 'vigil-hope \u2192 shock \u2192 grief \u2192 quiet acceptance'
+      }
+    },
+
+    emotionCurve: [
+      { beatId: 's1', emotion: 'anticipation (Mara dreads delivering)', intensity: 0.5, atSec: 0 },
+      { beatId: 's2', emotion: 'devastating news \u2192 held breath \u2192 grief', intensity: 0.95, atSec: 13.5 },
+      { beatId: 's3', emotion: 'acceptance, steadiness', intensity: 0.55, atSec: 30.5 }
+    ],
+
+    scenes: [
+      { id: 's1_cliffPath', location: 'cliff path below the light, dawn', axisSide: 1, intention: 'Mara arrives carrying what Tomas does not yet know', emotionBeat: 'anticipation' },
+      { id: 's2_doorTerrace', location: 'lighthouse door terrace, sea below', axisSide: 1, intention: 'the letter changes hands; Tomas reads; the world stops', emotionBeat: 'devastating-news' },
+      { id: 's3_lampRoom', location: 'lamp room threshold, light turning', axisSide: 1, intention: 'two people remain, smaller than the light; acceptance', emotionBeat: 'acceptance' }
+    ],
+
+    shots: {
+      s1_1: { id: 's1_1', sceneId: 's1_cliffPath', size: 'WS', subject: 'Mara', charactersInFrame: ['Mara'], lensIntent: 'environment', axisSide: 1, durationSec: 4.5,
+              move: { type: 'static' }, restraintReason: 'establishing stillness: geography and smallness first (C.1)', lightIntent: 'normal', assets: [], filament: false,
+              audio: { layers: { ambience: -32, foley: -20, music: -28 }, diegetic: ['waves', 'wind', 'gravel steps'], silenceBeats: [], scoreCues: [] } },
+      s1_2: { id: 's1_2', sceneId: 's1_cliffPath', size: 'MS', subject: 'Tomas', charactersInFrame: ['Tomas'], lensIntent: 'normal', axisSide: 1, durationSec: 4,
+              move: { type: 'static' }, restraintReason: 'a vigil is stillness; camera waits with him (Rule 10)', lightIntent: 'normal', assets: ['lantern'], filament: false,
+              audio: { layers: { ambience: -34, foley: -24, music: -30 }, diegetic: ['waves', 'lantern creak'], silenceBeats: [], scoreCues: [] } },
+      s1_3: { id: 's1_3', sceneId: 's1_cliffPath', size: 'TWOSHOT', subject: 'Mara', charactersInFrame: ['Mara', 'Tomas'], lensIntent: 'normal', axisSide: 1, durationSec: 5,
+              move: { type: 'static' }, restraintReason: 'relationship geography held before the news breaks it', lightIntent: 'normal', assets: ['lantern'], filament: false,
+              audio: { layers: { ambience: -32, foley: -20, music: -27 }, diegetic: ['waves', 'breath'], silenceBeats: [], scoreCues: [{ atSec: 3.2, cue: 'single string note, anticipatory' }] } },
+
+      s2_1: { id: 's2_1', sceneId: 's2_doorTerrace', size: 'MCU', subject: 'Mara', charactersInFrame: ['Mara', 'Tomas'], lensIntent: 'intimate', axisSide: 1, durationSec: 4.5,
+              move: { type: 'pushIn', amount: 0.06, reason: 'the truth approaches at the speed of her courage (earned move)' }, lightIntent: 'dramatic', assets: ['letter'], filament: false,
+              audio: { layers: { ambience: -33, foley: -18, music: -26 }, diegetic: ['paper', 'waves'], silenceBeats: [], scoreCues: [] } },
+      s2_2: { id: 's2_2', sceneId: 's2_doorTerrace', size: 'CU', subject: 'Tomas', charactersInFrame: ['Tomas'], lensIntent: 'intimate', axisSide: 1, durationSec: 5,
+              move: { type: 'static' }, restraintReason: 'reaction > dialogue: hold still CU, face carries the beat (Rules 10\u201311)', lightIntent: 'dramatic', assets: ['letter'], filament: true,
+              audio: { layers: { ambience: -36, foley: -22, music: -60 }, diegetic: ['breath'], silenceBeats: ['full'], scoreCues: [] } },
+      s2_3: { id: 's2_3', sceneId: 's2_doorTerrace', size: 'ECU', subject: 'Tomas', charactersInFrame: ['Tomas'], lensIntent: 'intimate', axisSide: 1, durationSec: 3.5,
+              camera: { azimuth: 35 }, move: { type: 'static' }, restraintReason: 'the catch lives in the eyes; one step closer at peak only', lightIntent: 'dramatic', assets: [], filament: false,
+              audio: { layers: { ambience: -38, foley: -26, music: -60 }, diegetic: ['held breath'], silenceBeats: ['full'], scoreCues: [] } },
+      s2_4: { id: 's2_4', sceneId: 's2_doorTerrace', size: 'MCU', subject: 'Mara', charactersInFrame: ['Mara', 'Tomas'], lensIntent: 'intimate', axisSide: 1, durationSec: 4.5,
+              move: { type: 'static' }, restraintReason: 'her practiced face + leaking body is the counter-shot', lightIntent: 'dramatic', assets: [], filament: false,
+              audio: { layers: { ambience: -35, foley: -20, music: -34 }, diegetic: ['waves return'], silenceBeats: [], scoreCues: [] } },
+
+      s3_1: { id: 's3_1', sceneId: 's3_lampRoom', size: 'WS', subject: 'Tomas', charactersInFrame: ['Tomas', 'Mara'], lensIntent: 'environment', axisSide: 1, durationSec: 5,
+              move: { type: 'pullOut', amount: 0.10, reason: 'isolation-after-loss: frame leaves them behind in the light (C.3)' }, lightIntent: 'soft', assets: ['lantern'], filament: false,
+              audio: { layers: { ambience: -32, foley: -22, music: -29 }, diegetic: ['waves', 'lamp mechanism'], silenceBeats: [], scoreCues: [] } },
+      s3_2: { id: 's3_2', sceneId: 's3_lampRoom', size: 'MCU', subject: 'Mara', charactersInFrame: ['Mara'], lensIntent: 'intimate', axisSide: 1, durationSec: 5,
+              move: { type: 'static' }, restraintReason: 'let the tear play out; do not cut the reaction (Rule 11)', lightIntent: 'soft', assets: [], filament: true,
+              audio: { layers: { ambience: -35, foley: -24, music: -38 }, diegetic: ['breath steadies'], silenceBeats: [], scoreCues: [] } },
+      s3_3: { id: 's3_3', sceneId: 's3_lampRoom', size: 'MS', subject: 'Tomas', charactersInFrame: ['Tomas', 'Mara'], lensIntent: 'normal', axisSide: 1, durationSec: 5.5,
+              move: { type: 'static' }, restraintReason: 'acceptance is stillness shared; end on held two-shot (Rule 11 Negative Cut)', lightIntent: 'soft', assets: [], filament: false,
+              audio: { layers: { ambience: -33, foley: -21, music: -31 }, diegetic: ['waves', 'lamp mechanism'], silenceBeats: [], scoreCues: [{ atSec: 4.6, cue: 'resolve, single warm tone' }] } }
+    },
+
+    blocking: {
+      s1_1: { Mara: { position: [0.42, 0.45], facing: 1, eyeline: 'screenRight', gesture: 'walksPath' } },
+      s1_2: { Tomas: { position: [0.58, 0.42], facing: -1, eyeline: 'screenLeft', gesture: 'waitsAtDoor' } },
+      s1_3: { Mara: { position: [0.36, 0.44], facing: 1, eyeline: 'screenRight', gesture: 'approaches' },
+              Tomas: { position: [0.64, 0.42], facing: -1, eyeline: 'screenLeft', gesture: 'waitsAtDoor' } },
+      s2_1: { Mara: { position: [0.40, 0.44], facing: 1, eyeline: 'screenRight', gesture: 'holdsLetter' },
+              Tomas: { position: [0.62, 0.42], facing: -1, eyeline: 'screenLeft', gesture: 'reachesForLetter' } },
+      s2_2: { Tomas: { position: [0.50, 0.42], facing: -1, eyeline: 'screenLeft', gesture: 'readsLetter' } },
+      s2_3: { Tomas: { position: [0.50, 0.42], facing: -1, eyeline: 'screenLeft', gesture: 'readsLetter' } },
+      s2_4: { Mara: { position: [0.42, 0.44], facing: 1, eyeline: 'screenRight', gesture: 'handsEmptyNow' },
+              Tomas: { position: [0.66, 0.46], facing: -1, eyeline: 'screenLeft', gesture: 'letterLowered' } },
+      s3_1: { Tomas: { position: [0.44, 0.44], facing: 1, eyeline: 'screenRight', gesture: 'standsAtLamp' },
+              Mara: { position: [0.60, 0.46], facing: -1, eyeline: 'screenLeft', gesture: 'standsNear' } },
+      s3_2: { Mara: { position: [0.48, 0.42], facing: -1, eyeline: 'screenLeft', gesture: 'still' } },
+      s3_3: { Tomas: { position: [0.42, 0.44], facing: 1, eyeline: 'screenRight', gesture: 'handOnShoulder' },
+              Mara: { position: [0.60, 0.46], facing: -1, eyeline: 'screenLeft', gesture: 'leaningSlightlyIn' } }
+    },
+
+    faceTracks: {
+      s1_1: { Mara: [fk(0, au('neutral', { 1: 0.15, 4: 0.2 })), fk(2.2, au('concentration', { 1: 0.18, 4: 0.3 })), fk(4.5, au('neutral', { 1: 0.2, 4: 0.35 }))] },
+      s1_2: { Tomas: [fk(0, au('neutral', { 1: 0.3, 2: 0.15, 5: 0.25 })), fk(2.0, au('neutral', { 1: 0.38, 2: 0.2, 5: 0.3 })), fk(4.0, au('neutral', { 1: 0.42, 2: 0.22, 5: 0.32 }))] },
+      s1_3: { Mara: [fk(0, au('concealMask', { 1: 0.1 })), fk(2.5, au('concealMask', { 1: 0.18, 24: 0.5 })), fk(5.0, au('concealMask', { 1: 0.22, 24: 0.55 }))],
+              Tomas: [fk(0, au('socialSmile', { 1: 0.3, 5: 0.25 })), fk(2.5, au('neutral', { 1: 0.35, 12: 0.25 })), fk(5.0, au('neutral', { 1: 0.4, 4: 0.15 }))] },
+      // Mara delivers: conceal strategy — face masked, leak is in the body track
+      s2_1: { Mara: [fk(0, au('concealMask', { 1: 0.2, 24: 0.45 })), fk(2.2, au('concealMask', { 1: 0.28, 24: 0.6, 17: 0.15 })), fk(4.5, au('concealMask', { 1: 0.3, 24: 0.5 }))],
+              Tomas: [fk(0, au('neutral', { 1: 0.35, 5: 0.3 })), fk(4.5, au('neutral', { 1: 0.3, 4: 0.2 }))] },
+      // Tomas receives (doc D.2 Stages 0-3): listening -> catch -> grief onset -> held grief
+      s2_2: { Tomas: [fk(0.0, au('neutral', { 1: 0.3, 5: 0.3 }), { pupil: 1.0 }),
+                      fk(0.9, au('surprise', { 1: 0.45, 5: 0.45, 25: 0.15, 26: 0.15 }), { pupil: 1.10 }),
+                      fk(1.8, au('sadness', { 1: 0.5, 4: 0.45, 15: 0.55, 17: 0.25 }), { pupil: 1.16, tear: 0.15 }),
+                      fk(3.2, au('grief', { 15: 0.8 }), { pupil: 1.18, tear: 0.4 }),
+                      fk(5.0, au('grief', { 15: 0.7 }), { pupil: 1.1, tear: 0.3 })] },
+      s2_3: { Tomas: [fk(0.0, au('grief'), { tear: 0.45, pupil: 1.18 }),
+                      fk(1.6, au('grief', { 5: 0.3 }), { tear: 0.55, pupil: 1.14, blink: 0.9 }),
+                      fk(3.5, au('grief', { 15: 0.65 }), { tear: 0.4, pupil: 1.08 })] },
+      // Mara counter-shot: mask slips only in brows/lips; tears held back (conceal-with-leak)
+      s2_4: { Mara: [fk(0.0, au('concealMask', { 1: 0.3, 24: 0.55 })), fk(2.2, au('sadness', { 1: 0.35, 4: 0.25, 15: 0.3, 24: 0.4 })), fk(4.5, au('sadness', { 1: 0.3, 15: 0.35, 24: 0.35 }), { tear: 0.15 })],
+              Tomas: [fk(0.0, au('grief')), fk(4.5, au('grief', { 15: 0.6 }))] },
+      s3_1: { Tomas: [fk(0.0, au('grief', { 15: 0.6 })), fk(5.0, au('sadness', { 15: 0.5 }))],
+              Mara: [fk(0.0, au('sadness', { 15: 0.4 })), fk(5.0, au('sadness', { 15: 0.35 })) ] },
+      s3_2: { Mara: [fk(0.0, au('sadness', { 15: 0.45 }), { tear: 0.2 }), fk(2.5, au('grief', { 15: 0.7 }), { tear: 0.6 }), fk(5.0, au('sadness', { 15: 0.45 }), { tear: 0.3 })] },
+      s3_3: { Tomas: [fk(0.0, au('sadness', { 15: 0.5 })), fk(3.0, au('sadness', { 15: 0.4, 12: 0.08 })), fk(5.5, au('neutral', { 15: 0.3, 12: 0.1 }))],
+              Mara: [fk(0.0, au('sadness', { 15: 0.4 })), fk(5.5, au('neutral', { 15: 0.25, 12: 0.12 }))] }
+    },
+
+    bodyTracks: {
+      s1_1: { Mara: [bk(0, { postureOpen: 0.6, breathRate: 13 }), bk(2.2, { postureOpen: 0.55, shoulderTension: 0.35, breathRate: 14 }), bk(4.5, { postureOpen: 0.55, shoulderTension: 0.4 })] },
+      s1_2: { Tomas: [bk(0, { postureOpen: 0.6, breathRate: 11 }), bk(4.0, { postureOpen: 0.58, lean: 0.15 })] },
+      s1_3: { Mara: [bk(0, { postureOpen: 0.55, shoulderTension: 0.4 }), bk(5.0, { postureOpen: 0.5, shoulderTension: 0.5, gazeAversion: 0.3 })],
+              Tomas: [bk(0, { postureOpen: 0.65, shoulderRaise: 0.15 }), bk(5.0, { postureOpen: 0.6, lean: 0.2 })] },
+      s2_1: { Mara: [bk(0, { postureOpen: 0.5, shoulderTension: 0.5, breathMode: 'hold', breathRate: 5, breathAmp: 0.1 }),
+                     bk(2.2, { postureOpen: 0.48, shoulderTension: 0.6, breathMode: 'hold', breathRate: 4, breathAmp: 0.08, selfTouch: 0.2 }),
+                     bk(4.5, { postureOpen: 0.52, shoulderTension: 0.45, breathMode: 'normal', breathRate: 12 })],
+              Tomas: [bk(0, { postureOpen: 0.62, lean: 0.2 }), bk(4.5, { postureOpen: 0.6, lean: 0.3 })] },
+      s2_2: { Tomas: [bk(0.0, { postureOpen: 0.6, breathRate: 11, breathMode: 'normal' }),
+                      bk(0.7, { postureOpen: 0.58, breathRate: 4, breathAmp: 0.08, breathMode: 'hold' }),
+                      bk(1.6, { postureOpen: 0.5, shoulderTension: 0.55, shoulderRaise: 0.3, breathMode: 'tremor', breathRate: 16, breathAmp: 0.75 }),
+                      bk(3.2, { postureOpen: 0.38, shoulderTension: 0.4, gazeAversion: 0.55, breathMode: 'tremor', breathRate: 14 }),
+                      bk(5.0, { postureOpen: 0.35, shoulderTension: 0.3, gazeAversion: 0.4, breathMode: 'normal', breathRate: 10, breathAmp: 0.35 })] },
+      s2_3: { Tomas: [bk(0.0, { postureOpen: 0.38, breathMode: 'hold', breathRate: 5, breathAmp: 0.1 }),
+                      bk(1.6, { postureOpen: 0.36, breathMode: 'shudder', breathRate: 15, shoulderTension: 0.5 }),
+                      bk(3.5, { postureOpen: 0.4, breathMode: 'normal', breathRate: 10, breathAmp: 0.4 })] },
+      s2_4: { Mara: [bk(0.0, { postureOpen: 0.48, shoulderTension: 0.55, breathMode: 'hold', breathRate: 5, breathAmp: 0.1 }),
+                     bk(2.2, { postureOpen: 0.45, shoulderTension: 0.6, selfTouch: 0.45, gazeAversion: 0.35, breathMode: 'tremor' }),
+                     bk(4.5, { postureOpen: 0.5, shoulderTension: 0.45, breathMode: 'normal', breathRate: 12 })],
+              Tomas: [bk(0.0, { postureOpen: 0.38, breathMode: 'tremor' }), bk(4.5, { postureOpen: 0.42, breathMode: 'normal', breathRate: 10 })] },
+      s3_1: { Tomas: [bk(0, { postureOpen: 0.45, breathRate: 10 }), bk(5.0, { postureOpen: 0.5, breathRate: 11 })],
+              Mara: [bk(0, { postureOpen: 0.52, shoulderTension: 0.35 }), bk(5.0, { postureOpen: 0.55, breathRate: 12 })] },
+      s3_2: { Mara: [bk(0, { postureOpen: 0.5, breathMode: 'tremor', shoulderTension: 0.4 }), bk(2.5, { postureOpen: 0.45, breathMode: 'shudder', shoulderTension: 0.5 }), bk(5.0, { postureOpen: 0.52, breathMode: 'normal', breathRate: 11, breathAmp: 0.4 })] },
+      s3_3: { Tomas: [bk(0, { postureOpen: 0.48, breathRate: 10 }), bk(5.5, { postureOpen: 0.58, shoulderTension: 0.2, breathRate: 11 })],
+              Mara: [bk(0, { postureOpen: 0.52, breathRate: 11 }), bk(5.5, { postureOpen: 0.6, shoulderTension: 0.2, breathRate: 12 })] }
+    },
+
+    light: {}, // per-shot rigs derived by LIGHT.build(shot, vellum) — see compile/render
+
+    assets: [
+      { id: 'letter', description: 'sealed harbour-master letter, cream paper', anchor: 'Mara.rightHand (gesture holdsLetter, s2_1) \u2192 Tomas hands (s2_2)', must_appear_in: ['s2_1', 's2_2'] },
+      { id: 'lantern', description: 'storm lantern on terrace post', anchor: 'terrace post beside door (static set dressing)', must_appear_in: ['s1_2', 's1_3', 's3_1'] }
+    ],
+
+    reactions: [
+      { for: 'Tomas', after: 's2_1 (handing over / first words read)', delayMs: 280 },
+      { for: 'Mara', after: 's1_3 (Tomas greets her, unaware)', delayMs: 120 }
+    ],
+
+    transitions: [
+      { from: 's1_cliffPath', to: 's2_doorTerrace', type: 'thresholdWipe', note: 'doorway of light (Rule 12)' },
+      { from: 's2_doorTerrace', to: 's3_lampRoom', type: 'thresholdWipe', note: 'through the lamp-room door; invisible within scenes' }
+    ]
+  };
+
+  // scene shot lists (compile order)
+  blueprint.scenes[0].shots = ['s1_1', 's1_2', 's1_3'];
+  blueprint.scenes[1].shots = ['s2_1', 's2_2', 's2_3', 's2_4'];
+  blueprint.scenes[2].shots = ['s3_1', 's3_2', 's3_3'];
+
+  V.FILMS = V.FILMS || {};
+  V.FILMS.lighthouseKeeper = blueprint;
+  if (typeof module !== 'undefined' && module.exports) module.exports = blueprint;
+})();
+
+/* ===== films/thePostcardAtDusk.js ===== */
+/* FILM BLUEPRINT 2 — "The Postcard at Dusk" (portability proof, doc K.9)
+ * Entirely different story/genre through the SAME Vellum pipeline:
+ * a child runs in with a postcard; her grandmother reads words from a lost friend.
+ * Different kickerHue/worldAsh overrides; every Rule 1-12 constant unchanged.
+ */
+(function () {
+  const V = (typeof window !== 'undefined') ? (window.VELLUM = window.VELLUM || {})
+                                           : (global.VELLUM = global.VELLUM || {});
+  const E = V.EXPRESSIONS;
+  const au = (name, over) => Object.assign({}, E[name], over || {});
+  const fk = (t, expr, extra) => Object.assign({ t, AU: expr }, extra || {});
+  const bk = (t, over) => Object.assign({ t }, over || {});
+
+  const blueprint = {
+    title: 'The Postcard at Dusk',
+    logline: 'Wren, nine, storms the porch with a postcard for Gran — words that travelled forty years to arrive.',
+    themes: ['small news, enormous feeling', 'words that travel'],
+    vellum: { kickerHue: '#E8A13D', accentPalette: ['#2E6F95'], worldAsh: '#8f867a' },
+    characters: {
+      Wren: {
+        role: 'granddaughter, 9 — kinetic, shows everything instantly (fast reaction, high gain)',
+        appearance: { skin: '#d9b48f', coat: '#7a5a68' },
+        proportions: { heightHeads: 6.0, neckElong: 1.15, shoulderHeads: 2.0, handSize: 1.05 },
+        proportionDeviation: 'child variant: 6.0 heads (documented Vellum youth proportion, character bible)',
+        reactionDelayMs: 120,
+        facialProfile: { strategy: 'show', gain: 1.1, browBaseline: 0.3 },
+        bodyProfile: { baselinePostureOpen: 0.9, breathRateBaseline: 18 },
+        arc: 'urgency \u2192 delight \u2192 shared wonder'
+      },
+      Gran: {
+        role: 'grandmother, 78 — slow baseline, deep gain; feeling arrives through stillness',
+        appearance: { skin: '#c49a78', coat: '#4f5a63' },
+        proportions: { heightHeads: 7.4, neckElong: 1.15, shoulderHeads: 2.05, handSize: 1.05 },
+        proportionDeviation: 'slightly narrower shoulders — documented age variant',
+        reactionDelayMs: 340,
+        facialProfile: { strategy: 'show', gain: 0.9, browBaseline: 0.18 },
+        bodyProfile: { baselinePostureOpen: 0.5, breathRateBaseline: 10 },
+        arc: 'porch-quiet \u2192 recognition \u2192 tears of joy held still'
+      }
+    },
+    emotionCurve: [
+      { beatId: 's1', emotion: 'urgent joy arriving', intensity: 0.65, atSec: 0 },
+      { beatId: 's2', emotion: 'recognition \u2192 wonder', intensity: 0.9, atSec: 8 }
+    ],
+    scenes: [
+      { id: 's1_porch', location: 'farmhouse porch, dusk', axisSide: -1, intention: 'Wren bursts in with the postcard', emotionBeat: 'urgent-joy' },
+      { id: 's2_porchNight', location: 'porch', axisSide: -1, intention: 'Gran reads; wonder lands; they stay', emotionBeat: 'wonder' }
+    ],
+    shots: {
+      s1_1: { id: 's1_1', sceneId: 's1_porch', size: 'WS', subject: 'Wren', charactersInFrame: ['Wren', 'Gran'], lensIntent: 'environment', axisSide: -1, durationSec: 4,
+              move: { type: 'static' }, restraintReason: 'geography of porch + dusk first; her run supplies the motion', lightIntent: 'normal', assets: ['postcard'], filament: false,
+              audio: { layers: { ambience: -33, foley: -16, music: -27 }, diegetic: ['running steps', 'screen door'], silenceBeats: [], scoreCues: [] } },
+      s1_2: { id: 's1_2', sceneId: 's1_porch', size: 'MCU', subject: 'Gran', charactersInFrame: ['Gran', 'Wren'], lensIntent: 'intimate', axisSide: -1, durationSec: 4.5,
+              move: { type: 'static' }, restraintReason: 'slow baseline: hold on Gran while news approaches (reaction delay made visible)', lightIntent: 'normal', assets: ['postcard'], filament: false,
+              audio: { layers: { ambience: -34, foley: -20, music: -28 }, diegetic: ['porch creak', 'breath'], silenceBeats: [], scoreCues: [] } },
+      s2_1: { id: 's2_1', sceneId: 's2_porchNight', size: 'CU', subject: 'Wren', charactersInFrame: ['Wren'], lensIntent: 'intimate', axisSide: -1, durationSec: 3.5,
+              move: { type: 'static' }, restraintReason: 'child delight at peak: still CU, let the grin play', lightIntent: 'soft', assets: [], filament: true,
+              audio: { layers: { ambience: -35, foley: -18, music: -30 }, diegetic: ['breath', 'distant crickets'], silenceBeats: [], scoreCues: [] } },
+      s2_2: { id: 's2_2', sceneId: 's2_porchNight', size: 'MS', subject: 'Gran', charactersInFrame: ['Gran', 'Wren'], lensIntent: 'normal', axisSide: -1, durationSec: 5.5,
+              move: { type: 'static' }, restraintReason: 'shared stillness to close; cut on the breath (Rule 11)', lightIntent: 'soft', assets: ['postcard'], filament: false,
+              audio: { layers: { ambience: -33, foley: -20, music: -32 }, diegetic: ['crickets', 'porch'], silenceBeats: [], scoreCues: [{ atSec: 4.8, cue: 'soft resolve' }] } }
+    },
+    blocking: {
+      s1_1: { Wren: { position: [0.30, 0.44], facing: 1, eyeline: 'screenRight', gesture: 'holdsLetter' }, Gran: { position: [0.68, 0.42], facing: -1, eyeline: 'screenLeft', gesture: 'seatedStill' } },
+      s1_2: { Gran: { position: [0.56, 0.42], facing: -1, eyeline: 'screenLeft', gesture: 'takesPostcard' }, Wren: { position: [0.34, 0.46], facing: 1, eyeline: 'screenRight', gesture: 'holdsLetter' } },
+      s2_1: { Wren: { position: [0.50, 0.42], facing: -1, eyeline: 'screenLeft', gesture: 'watchingGran' } },
+      s2_2: { Gran: { position: [0.44, 0.43], facing: 1, eyeline: 'screenRight', gesture: 'holdsPostcardStill' }, Wren: { position: [0.62, 0.45], facing: -1, eyeline: 'screenLeft', gesture: 'leansIn' } }
+    },
+    faceTracks: {
+      s1_1: { Wren: [fk(0, au('joyDuchenne', { 12: 0.6, 6: 0.5 })), fk(4.0, au('joyDuchenne'))],
+              Gran: [fk(0, au('neutral')), fk(4.0, au('neutral', { 1: 0.25, 5: 0.3 }))] },
+      s1_2: { Gran: [fk(0, au('neutral', { 1: 0.2 })), fk(1.5, au('surprise', { 1: 0.4, 5: 0.4, 25: 0.15 })), fk(3.0, au('joyDuchenne', { 12: 0.6, 6: 0.55 })), fk(4.5, au('joyDuchenne', { 12: 0.7, 6: 0.6 }), { tear: 0.2 })],
+              Wren: [fk(0, au('joyDuchenne')), fk(4.5, au('joyDuchenne'))] },
+      s2_1: { Wren: [fk(0, au('joyDuchenne')), fk(1.8, au('joyDuchenne', { 12: 0.9, 6: 0.85 })), fk(3.5, au('joyDuchenne'))] },
+      s2_2: { Gran: [fk(0, au('joyDuchenne', { 12: 0.6, 6: 0.55 }), { tear: 0.25 }), fk(5.5, au('socialSmile', { 12: 0.5, 6: 0.45 }), { tear: 0.1 })],
+              Wren: [fk(0, au('joyDuchenne')), fk(5.5, au('socialSmile', { 12: 0.6, 6: 0.5 }))] }
+    },
+    bodyTracks: {
+      s1_1: { Wren: [bk(0, { postureOpen: 0.9, breathRate: 18, lean: 0.3 }), bk(4.0, { postureOpen: 0.85, breathRate: 17 })],
+              Gran: [bk(0, { postureOpen: 0.5, breathRate: 10 }), bk(4.0, { postureOpen: 0.55, lean: 0.2 })] },
+      s1_2: { Gran: [bk(0, { postureOpen: 0.5, breathMode: 'hold', breathRate: 4, breathAmp: 0.1 }), bk(2.0, { postureOpen: 0.55, breathMode: 'normal', breathRate: 10 }), bk(4.5, { postureOpen: 0.6, breathRate: 11 })],
+              Wren: [bk(0, { postureOpen: 0.9, breathRate: 18 }), bk(4.5, { postureOpen: 0.85, breathRate: 16 })] },
+      s2_1: { Wren: [bk(0, { postureOpen: 0.85, breathRate: 17 }), bk(3.5, { postureOpen: 0.8, breathRate: 15 })] },
+      s2_2: { Gran: [bk(0, { postureOpen: 0.55, breathMode: 'hold', breathRate: 5, breathAmp: 0.12 }), bk(2.5, { postureOpen: 0.58, breathMode: 'normal', breathRate: 10 }), bk(5.5, { postureOpen: 0.62, breathRate: 11 })],
+              Wren: [bk(0, { postureOpen: 0.8, breathRate: 15 }), bk(5.5, { postureOpen: 0.75, breathRate: 13 })] }
+    },
+    assets: [
+      { id: 'postcard', description: 'forty-year-old postcard, faded stamp', anchor: 'Wren.rightHand (holdsLetter) \u2192 Gran hands (s2_2)', must_appear_in: ['s1_1', 's1_2', 's2_2'] }
+    ],
+    reactions: [
+      { for: 'Gran', after: 's1_2 (first words read)', delayMs: 340 },
+      { for: 'Wren', after: 's1_2 (Gran tears up)', delayMs: 120 }
+    ],
+    transitions: [
+      { from: 's1_porch', to: 's2_porchNight', type: 'thresholdWipe', note: 'screen-door threshold into night (Rule 12)' }
+    ]
+  };
+  blueprint.scenes[0].shots = ['s1_1', 's1_2'];
+  blueprint.scenes[1].shots = ['s2_1', 's2_2'];
+  V.FILMS = V.FILMS || {};
+  V.FILMS.postcardAtDusk = blueprint;
+  if (typeof module !== 'undefined' && module.exports) module.exports = blueprint;
+})();
+
+</script>
+<script>
+
+(function () {
+  var V = window.VELLUM;
+  var canvas = document.getElementById('stage');
+  var playBtn = document.getElementById('playBtn');
+  var soundBtn = document.getElementById('soundBtn');
+  var scrub = document.getElementById('scrub');
+  var timeLbl = document.getElementById('timeLbl');
+  var shotLbl = document.getElementById('shotLbl');
+  var titleLbl = document.getElementById('titleLbl');
+  var filmSel = document.getElementById('filmSel');
+  var qaBadge = document.getElementById('qaBadge');
+
+  var compiled = {
+    lighthouseKeeper: V.compile(V.FILMS.lighthouseKeeper),
+    postcardAtDusk: V.compile(V.FILMS.postcardAtDusk)
+  };
+  var curKey = 'lighthouseKeeper';
+  var cur = compiled[curKey];
+  var player = V.createPlayer(canvas, cur);
+
+  function fmt(s) { s = Math.max(0, s); var m = Math.floor(s / 60), ss = Math.floor(s % 60); return m + ':' + (ss < 10 ? '0' : '') + ss; }
+  function updateQA() {
+    var r = V.qa.run(curKey === 'lighthouseKeeper' ? V.FILMS.lighthouseKeeper : V.FILMS.postcardAtDusk);
+    qaBadge.textContent = 'QA  GATE_COMPILE: ' + (r.gateCompile ? 'PASS' : 'FAIL') +
+      '  ·  GATE_RENDER: ' + (r.gateRender ? 'PASS' : 'FAIL') +
+      '  ·  GATE_VISUAL: pending human inspection (doc J.4)' +
+      '  ·  errors: ' + r.errors.length + '  ·  warns: ' + r.warns.length;
+    qaBadge.style.color = r.errors.length ? '#ff9d8a' : '#b7e3b0';
+  }
+  function refreshMeta() {
+    titleLbl.textContent = cur.title;
+    scrub.max = cur.duration; scrub.value = 0;
+    timeLbl.textContent = fmt(0) + ' / ' + fmt(cur.duration);
+  }
+  function currentShot() { return V.shotAt(cur, player.time()); }
+
+  /* --- procedural ambience (research/09): filtered noise waves/wind bed,
+         gain follows the current shot's ambience layer (dBFS). --- */
+  var actx = null, gainNode = null, audioOn = false;
+  function dbToGain(db) { var g = Math.pow(10, db / 20) * 2.2; return Math.max(0.0, Math.min(0.4, g)); }
+  function slotDb() {
+    var s = V.shotAt(cur, player.time()).shot;
+    return (s.audio && s.audio.layers && typeof s.audio.layers.ambience === 'number') ? s.audio.layers.ambience : -34;
+  }
+  soundBtn.onclick = function () {
+    try {
+      if (!actx) {
+        actx = new (window.AudioContext || window.webkitAudioContext)();
+        var len = actx.sampleRate * 2;
+        var buf = actx.createBuffer(1, len, actx.sampleRate);
+        var d = buf.getChannelData(0), last = 0;
+        for (var i = 0; i < len; i++) { var w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.2; } // brown-ish
+        var src = actx.createBufferSource(); src.buffer = buf; src.loop = true;
+        var filt = actx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 420;
+        gainNode = actx.createGain(); gainNode.gain.value = 0;
+        src.connect(filt); filt.connect(gainNode); gainNode.connect(actx.destination); src.start();
+      }
+      audioOn = !audioOn;
+      if (audioOn) { actx.resume(); gainNode.gain.setTargetAtTime(dbToGain(slotDb()), actx.currentTime, 0.3); }
+      else gainNode.gain.setTargetAtTime(0, actx.currentTime, 0.15);
+      soundBtn.textContent = audioOn ? '🔊 Sound on' : '🔇 Sound off';
+    } catch (e) { soundBtn.textContent = 'Sound unavailable'; }
+  };
+
+  playBtn.onclick = function () {
+    if (player.playing()) { player.pause(); playBtn.textContent = '▶ Play'; }
+    else { player.play(); playBtn.textContent = '⏸ Pause'; }
+  };
+  scrub.addEventListener('input', function () { player.seek(parseFloat(scrub.value)); });
+  filmSel.onchange = function () {
+    curKey = filmSel.value; cur = compiled[curKey];
+    player.pause(); playBtn.textContent = '▶ Play';
+    player.setFilm(cur); refreshMeta(); updateQA();
+  };
+  setInterval(function () {
+    if (document.activeElement !== scrub) scrub.value = player.time();
+    timeLbl.textContent = fmt(player.time()) + ' / ' + fmt(cur.duration);
+    var at = currentShot();
+    shotLbl.textContent = at.seg.shotId + ' · ' + at.shot.size + ' · ' +
+      (at.shot.move && at.shot.move.type ? at.shot.move.type : 'static');
+    if (audioOn && gainNode) gainNode.gain.setTargetAtTime(dbToGain(slotDb()), actx.currentTime, 0.4);
+    if (player.time() >= cur.duration && playBtn.textContent !== '▶ Play') playBtn.textContent = '▶ Play';
+  }, 150);
+
+  refreshMeta(); updateQA();
+})();
+
+</script>
+</body></html>

@@ -1,0 +1,4 @@
+asset_id,description,anchor_parent,must_appear_in,notes
+letter,"sealed harbour-master letter, cream paper","Mara.rightHand (holdsLetter) → Tomas hands","s2_1;s2_2","only prop that changes hands; never unanchored"
+lantern,"storm lantern on terrace post","terrace post beside door (static set dressing)","s1_2;s1_3;s3_1","practical light source; keep lit state consistent"
+postcard,"faded postcard, forty years old","Wren.rightHand → Gran hands","s1_1;s1_2;s2_2","example from The Postcard at Dusk"
